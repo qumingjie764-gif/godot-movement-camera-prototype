@@ -20,21 +20,29 @@ signal profile_changed(profile: MovementProfile)
 
 @onready var _visual: Node3D = $Visual
 
-var profile: MovementProfile
+## The active profile. Assign it to switch feels; `profile_changed` fires on every assignment.
+var profile: MovementProfile:
+	set(value):
+		assert(value != null, "Player.profile must not be null; assign a MovementProfile (see heavy_profile / light_profile).")
+		profile = value
+		profile_changed.emit(profile)
+
 var _spawn_transform: Transform3D
 var _sprinting: bool = false
 
 
 func _ready() -> void:
+	assert(heavy_profile != null and light_profile != null,
+			"Player needs both heavy_profile and light_profile assigned (see scenes/player.tscn).")
 	_spawn_transform = global_transform
 	# Keep the character glued to the ground when stepping down stairs.
 	floor_snap_length = max_step_height + 0.05
-	_set_profile(light_profile if start_light else heavy_profile)
+	profile = light_profile if start_light else heavy_profile
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_profile"):
-		_set_profile(light_profile if profile == heavy_profile else heavy_profile)
+		profile = light_profile if profile == heavy_profile else heavy_profile
 	elif event.is_action_pressed("respawn"):
 		respawn()
 
@@ -62,11 +70,6 @@ func get_horizontal_speed() -> float:
 
 func is_sprinting() -> bool:
 	return _sprinting
-
-
-func _set_profile(new_profile: MovementProfile) -> void:
-	profile = new_profile
-	profile_changed.emit(profile)
 
 
 func _apply_gravity(delta: float) -> void:
