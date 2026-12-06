@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="MovementProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/movement_profile.gd" id="1_profile"]
+
+[resource]
+script = ExtResource("1_profile")
+display_name = "Light (fast, agile)"
+walk_speed = 6.0
+sprint_speed = 11.0
+acceleration = 55.0
+deceleration = 70.0
+turn_rate = 20.0
+air_control = 0.7
+jump_velocity = 8.5
+gravity_scale = 1.0
