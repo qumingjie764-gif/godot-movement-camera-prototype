@@ -124,7 +124,8 @@ func _run() -> void:
 	var sprint := await _measure_top_speed(true)
 	var heavy_walk := _player.heavy_profile.walk_speed
 	_check(absf(walk - heavy_walk) < 0.05, "heavy walk reaches top speed (%.2f vs %.2f)" % [walk, heavy_walk])
-	_check(sprint > walk + 1.0, "sprint is faster than walk (%.2f > %.2f)" % [sprint, walk])
+	var heavy_sprint := _player.heavy_profile.sprint_speed
+	_check(absf(sprint - heavy_sprint) < 0.05, "heavy sprint reaches top speed (%.2f vs %.2f)" % [sprint, heavy_sprint])
 	_check(_player.get_horizontal_speed() < 0.01, "player stops when input is released")
 
 	# --- Heavy vs light toggle ---
