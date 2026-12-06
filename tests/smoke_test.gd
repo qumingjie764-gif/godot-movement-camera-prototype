@@ -127,6 +127,22 @@ func _run() -> void:
 	_check(sprint > walk + 1.0, "sprint is faster than walk (%.2f > %.2f)" % [sprint, walk])
 	_check(_player.get_horizontal_speed() < 0.01, "player stops when input is released")
 
+	# --- Export invariants ---
+	var probe := MovementProfile.new()
+	probe.sprint_speed = probe.walk_speed - 1.0
+	_check(probe.sprint_speed >= probe.walk_speed, "sprint_speed cannot be set below walk_speed")
+	probe.walk_speed = probe.sprint_speed + 5.0
+	_check(probe.sprint_speed >= probe.walk_speed, "raising walk_speed past sprint_speed raises sprint_speed")
+	var rig_probe := CameraRig.new()
+	rig_probe.min_distance = rig_probe.max_distance + 5.0
+	_check(rig_probe.min_distance <= rig_probe.max_distance, "raising min_distance past max_distance raises max_distance")
+	rig_probe.max_distance = rig_probe.min_distance - 3.0
+	_check(rig_probe.min_distance <= rig_probe.max_distance, "lowering max_distance below min_distance lowers min_distance")
+	rig_probe.free()
+	for profile_resource: MovementProfile in [_player.heavy_profile, _player.light_profile]:
+		_check(profile_resource.sprint_speed >= profile_resource.walk_speed,
+				"%s: sprint_speed >= walk_speed" % profile_resource.display_name)
+
 	# --- Heavy vs light toggle ---
 	var heavy_turn := await _measure_turn_time()
 	var heavy_jump := await _measure_jump_height()

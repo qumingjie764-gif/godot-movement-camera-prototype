@@ -8,10 +8,15 @@ extends Resource
 @export var display_name: String = "Profile"
 
 @export_group("Speed")
-## Top horizontal speed while walking (m/s).
-@export_range(0.5, 30.0, 0.1) var walk_speed: float = 5.0
-## Top horizontal speed while the sprint key is held (m/s).
-@export_range(0.5, 40.0, 0.1) var sprint_speed: float = 8.0
+## Top horizontal speed while walking (m/s). Raising it past sprint_speed raises sprint_speed too.
+@export_range(0.5, 30.0, 0.1) var walk_speed: float = 5.0:
+	set(value):
+		walk_speed = value
+		sprint_speed = maxf(sprint_speed, walk_speed)
+## Top horizontal speed while the sprint key is held (m/s). Never below walk_speed.
+@export_range(0.5, 40.0, 0.1) var sprint_speed: float = 8.0:
+	set(value):
+		sprint_speed = maxf(value, walk_speed)
 
 @export_group("Responsiveness")
 ## How quickly speed builds up toward the target while input is held (m/s^2).
