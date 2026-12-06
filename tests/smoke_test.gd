@@ -227,6 +227,15 @@ func _run() -> void:
 			"camera is pulled in by a wall behind the player (%.2f of %.2f m)"
 			% [_rig.get_actual_distance(), _rig.get_desired_distance()])
 
+	# --- Step snap ---
+	_check(is_equal_approx(_player.floor_snap_length, _player.max_step_height + Player.STEP_SNAP_PADDING),
+			"floor_snap_length follows max_step_height (%.2f)" % _player.floor_snap_length)
+	var authored_step := _player.max_step_height
+	_player.max_step_height = 0.6
+	_check(is_equal_approx(_player.floor_snap_length, 0.6 + Player.STEP_SNAP_PADDING),
+			"changing max_step_height at runtime updates floor_snap_length")
+	_player.max_step_height = authored_step
+
 	# --- Respawn ---
 	_place_player(Vector3(0, -30, 0))
 	await _frames(3)
