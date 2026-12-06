@@ -7,6 +7,9 @@ extends CharacterBody3D
 
 signal profile_changed(profile: MovementProfile)
 
+## Direction the Visual model faces at zero rotation (the FacingMarker sits on this side).
+const MODEL_FORWARD: Vector3 = Vector3.FORWARD
+
 @export var heavy_profile: MovementProfile
 @export var light_profile: MovementProfile
 ## Start with the light profile instead of the heavy one.
@@ -132,8 +135,7 @@ func _camera_relative_direction(input: Vector2) -> Vector3:
 
 
 func _turn_toward(direction: Vector3, delta: float) -> void:
-	# Model faces -Z, so yaw for a direction d is atan2(-d.x, -d.z).
-	var target_yaw := atan2(-direction.x, -direction.z)
+	var target_yaw := MODEL_FORWARD.signed_angle_to(direction, Vector3.UP)
 	var diff := angle_difference(_visual.rotation.y, target_yaw)
 	var step := profile.turn_rate * delta
 	_visual.rotation.y += clampf(diff, -step, step)
