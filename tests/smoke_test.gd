@@ -119,6 +119,13 @@ func _run() -> void:
 	_check(_player.profile == _player.heavy_profile, "starts with the heavy profile")
 	_check(get_first_node_in_group("level") != null, "level geometry is in the scene")
 
+	# --- Profile property ---
+	var emitted: Array[MovementProfile] = []
+	_player.profile_changed.connect(func(p: MovementProfile) -> void: emitted.append(p))
+	_player.profile = _player.light_profile
+	_check(emitted == [_player.light_profile], "assigning Player.profile emits profile_changed exactly once")
+	_player.profile = _player.heavy_profile
+
 	# --- Walking and sprinting ---
 	var walk := await _measure_top_speed(false)
 	var sprint := await _measure_top_speed(true)

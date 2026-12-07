@@ -1,0 +1,47 @@
+name: Smoke test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: "4.7.2"
+  # SHA-512 of Godot_v4.7.2-stable_linux.x86_64.zip from the official release's SHA512-SUMS.txt
+  GODOT_ZIP_SHA512: 9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65
+
+jobs:
+  smoke-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot ${{ env.GODOT_VERSION }}
+        run: |
+          set -euo pipefail
+          zip="Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          curl -fsSL -o "$zip" "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/${zip}"
+          echo "${GODOT_ZIP_SHA512}  ${zip}" | sha512sum --check
+          unzip -q "$zip"
+          mkdir -p "$HOME/bin"
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" "$HOME/bin/godot"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Import project
+        run: godot --headless --path . --import
+
+      - name: Run smoke test
+        # Godot can exit 0 after a runtime script error (e.g. a stack overflow), so also fail on
+        # engine error lines and require the test's own success line.
+        run: |
+          set -euo pipefail
+          godot --headless --path . --script res://tests/smoke_test.gd 2>&1 | tee smoke.log
+          if grep -E '^(SCRIPT ERROR|ERROR):' smoke.log; then
+            echo "::error::Godot reported script errors during the smoke test"
+            exit 1
+          fi
+          grep -q '^ALL CHECKS PASSED' smoke.log
