@@ -9,26 +9,37 @@ extends Node3D
 ## Node to follow (usually the player).
 @export var target: Node3D
 ## Height above the target's origin that the camera orbits around.
-@export var pivot_height: float = 1.5
+@export_range(0.0, 10.0, 0.05) var pivot_height: float = 1.5
 
 @export_group("Mouse look")
 ## Radians of rotation per pixel of mouse movement.
-@export var mouse_sensitivity: float = 0.0025
+@export_range(0.0001, 0.05, 0.0001) var mouse_sensitivity: float = 0.0025
 @export_range(-89.0, 0.0, 1.0) var min_pitch_degrees: float = -70.0
 @export_range(0.0, 89.0, 1.0) var max_pitch_degrees: float = 60.0
 
 @export_group("Zoom")
-@export var min_distance: float = 1.5
-@export var max_distance: float = 10.0
+## Closest zoom (m). Raising it past max_distance raises max_distance too.
+@export_range(0.5, 50.0, 0.1) var min_distance: float = 1.5:
+	set(value):
+		min_distance = value
+		if max_distance < min_distance:
+			max_distance = min_distance
+## Farthest zoom (m). Lowering it below min_distance lowers min_distance too.
+@export_range(0.5, 100.0, 0.1) var max_distance: float = 10.0:
+	set(value):
+		max_distance = value
+		if min_distance > max_distance:
+			min_distance = max_distance
 ## Distance change per scroll-wheel notch.
-@export var zoom_step: float = 0.75
-## Higher is snappier; the arm eases toward the requested distance.
-@export var zoom_smoothing: float = 12.0
-@export var start_distance: float = 5.0
+@export_range(0.05, 5.0, 0.05) var zoom_step: float = 0.75
+## Higher is snappier; the arm eases toward the requested distance. Must be above 0 or zoom never moves.
+@export_range(0.1, 100.0, 0.1) var zoom_smoothing: float = 12.0
+## Initial distance (m); clamped into [min_distance, max_distance] on _ready.
+@export_range(0.5, 100.0, 0.1) var start_distance: float = 5.0
 
 @export_group("Follow")
 ## Higher is snappier; 0 disables smoothing and snaps to the target.
-@export var follow_smoothing: float = 14.0
+@export_range(0.0, 100.0, 0.1) var follow_smoothing: float = 14.0
 
 @onready var _arm: SpringArm3D = $SpringArm3D
 
