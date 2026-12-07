@@ -119,6 +119,13 @@ func _run() -> void:
 	_check(_player.profile == _player.heavy_profile, "starts with the heavy profile")
 	_check(get_first_node_in_group("level") != null, "level geometry is in the scene")
 
+	# --- Profile property ---
+	var emitted: Array[MovementProfile] = []
+	_player.profile_changed.connect(func(p: MovementProfile) -> void: emitted.append(p))
+	_player.profile = _player.light_profile
+	_check(emitted == [_player.light_profile], "assigning Player.profile emits profile_changed exactly once")
+	_player.profile = _player.heavy_profile
+
 	# --- Walking and sprinting ---
 	var walk := await _measure_top_speed(false)
 	var sprint := await _measure_top_speed(true)
@@ -127,6 +134,22 @@ func _run() -> void:
 	var heavy_sprint := _player.heavy_profile.sprint_speed
 	_check(absf(sprint - heavy_sprint) < 0.05, "heavy sprint reaches top speed (%.2f vs %.2f)" % [sprint, heavy_sprint])
 	_check(_player.get_horizontal_speed() < 0.01, "player stops when input is released")
+
+	# --- Export invariants ---
+	var probe := MovementProfile.new()
+	probe.sprint_speed = probe.walk_speed - 1.0
+	_check(probe.sprint_speed >= probe.walk_speed, "sprint_speed cannot be set below walk_speed")
+	probe.walk_speed = probe.sprint_speed + 5.0
+	_check(probe.sprint_speed >= probe.walk_speed, "raising walk_speed past sprint_speed raises sprint_speed")
+	var rig_probe := CameraRig.new()
+	rig_probe.min_distance = rig_probe.max_distance + 5.0
+	_check(rig_probe.min_distance <= rig_probe.max_distance, "raising min_distance past max_distance raises max_distance")
+	rig_probe.max_distance = rig_probe.min_distance - 3.0
+	_check(rig_probe.min_distance <= rig_probe.max_distance, "lowering max_distance below min_distance lowers min_distance")
+	rig_probe.free()
+	for profile_resource: MovementProfile in [_player.heavy_profile, _player.light_profile]:
+		_check(profile_resource.sprint_speed >= profile_resource.walk_speed,
+				"%s: sprint_speed >= walk_speed" % profile_resource.display_name)
 
 	# --- Heavy vs light toggle ---
 	var heavy_turn := await _measure_turn_time()
@@ -204,6 +227,15 @@ func _run() -> void:
 	_check(_rig.get_actual_distance() < _rig.get_desired_distance() - 1.0,
 			"camera is pulled in by a wall behind the player (%.2f of %.2f m)"
 			% [_rig.get_actual_distance(), _rig.get_desired_distance()])
+
+	# --- Step snap ---
+	_check(is_equal_approx(_player.floor_snap_length, _player.max_step_height + Player.STEP_SNAP_PADDING),
+			"floor_snap_length follows max_step_height (%.2f)" % _player.floor_snap_length)
+	var authored_step := _player.max_step_height
+	_player.max_step_height = 0.6
+	_check(is_equal_approx(_player.floor_snap_length, 0.6 + Player.STEP_SNAP_PADDING),
+			"changing max_step_height at runtime updates floor_snap_length")
+	_player.max_step_height = authored_step
 
 	# --- Respawn ---
 	_place_player(Vector3(0, -30, 0))
