@@ -14,7 +14,10 @@ signal profile_changed(profile: MovementProfile)
 ## Base gravity in m/s^2 (scaled by the active profile's gravity_scale).
 @export_range(0.0, 100.0, 0.1) var gravity: float = 20.0
 ## Obstacles up to this height are stepped over automatically (stairs, curbs).
-@export var max_step_height: float = 0.4
+@export_range(0.0, 2.0, 0.05) var max_step_height: float = 0.4:
+	set(value):
+		max_step_height = value
+		_sync_floor_snap()
 ## Falling below this height respawns the player.
 @export_range(-1000.0, 0.0, 1.0) var kill_height: float = -25.0
 
@@ -30,13 +33,16 @@ var profile: MovementProfile:
 var _spawn_transform: Transform3D
 var _sprinting: bool = false
 
+## Extra snap distance beyond max_step_height so the body stays glued to the
+## ground when stepping down a step of that height.
+const STEP_SNAP_PADDING: float = 0.05
+
 
 func _ready() -> void:
 	assert(heavy_profile != null and light_profile != null,
 			"Player needs both heavy_profile and light_profile assigned (see scenes/player.tscn).")
 	_spawn_transform = global_transform
-	# Keep the character glued to the ground when stepping down stairs.
-	floor_snap_length = max_step_height + 0.05
+	_sync_floor_snap()
 	profile = light_profile if start_light else heavy_profile
 
 
@@ -70,6 +76,10 @@ func get_horizontal_speed() -> float:
 
 func is_sprinting() -> bool:
 	return _sprinting
+
+
+func _sync_floor_snap() -> void:
+	floor_snap_length = max_step_height + STEP_SNAP_PADDING
 
 
 func _apply_gravity(delta: float) -> void:
