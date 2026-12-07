@@ -12,11 +12,11 @@ signal profile_changed(profile: MovementProfile)
 ## Start with the light profile instead of the heavy one.
 @export var start_light: bool = false
 ## Base gravity in m/s^2 (scaled by the active profile's gravity_scale).
-@export var gravity: float = 20.0
+@export_range(0.0, 100.0, 0.1) var gravity: float = 20.0
 ## Obstacles up to this height are stepped over automatically (stairs, curbs).
 @export var max_step_height: float = 0.4
 ## Falling below this height respawns the player.
-@export var kill_height: float = -25.0
+@export_range(-1000.0, 0.0, 1.0) var kill_height: float = -25.0
 
 @onready var _visual: Node3D = $Visual
 
