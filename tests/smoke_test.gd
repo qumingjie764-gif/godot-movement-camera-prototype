@@ -187,6 +187,11 @@ func _run() -> void:
 	_check(_player.global_position.y < 0.5, "tall box blocks the player (height %.2f m)" % _player.global_position.y)
 	_release_all()
 
+	# --- Model facing ---
+	var marker: Node3D = _player.get_node("Visual/FacingMarker")
+	_check(marker.position.dot(Player.MODEL_FORWARD) > 0.0,
+			"FacingMarker sits on the MODEL_FORWARD side of the model")
+
 	# --- Camera ---
 	_place_player(Vector3(0, 0.05, 30))
 	await _frames(120)
