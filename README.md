@@ -97,10 +97,10 @@ The route runs from the start (south) to a safe room (north):
 How the pieces work:
 
 - **Health / Hitbox / Hurtbox** (`scripts/combat/`): `Health` holds hit points and emits `damaged`, `died`, `healed` and `health_changed`. A `Hitbox` (Area3D) damages each overlapping `Hurtbox` once per swing while `active`. A `Hurtbox` forwards the hit to its `Health` and emits `hit_received` so its owner can react. Hitscan weapons call `Hurtbox.take_hit()` directly.
-- **Survivor** (`scripts/survivor.gd`) extends `Player` without changing it: dodge with i-frames and a cooldown, stagger or knockdown when hit, a short grace period after a hit, a downed state with a slow crawl and a bleed-out timer, and footstep noise while sprinting.
+- **Survivor** (`scripts/survivor.gd`) extends `Player` without changing it: dodge with i-frames and a cooldown, stagger or knockdown when hit, a short grace period after a hit, a downed state with a slow crawl and a bleed-out timer, and loud footstep noise while sprinting (26 m by default; walking is silent).
 - **Enemy** (`scripts/ai/enemy.gd`): IDLE / PATROL, INVESTIGATE (noises), CHASE, WINDUP -> STRIKE -> RECOVER, STAGGER, DEAD, on a `NavigationAgent3D`. During the windup an orange orb grows over its head and the strike area lights up red on the ground. It stops turning halfway through, so a sideways dodge works. The **Brute** (`scenes/brute.tscn`) is the same script with bigger, slower values.
 - **AllyFighter** (`scripts/ai/ally_fighter.gd`): follows the survivor, shoots the closest visible enemy (hitscan, with a tracer), revives the downed survivor when no enemy is close, and gets back up a while after being downed.
-- **Director** (`scripts/ai/director.gd`): BUILD_UP -> PEAK -> RELAX, plus SAFE. Stress rises with damage taken and with enemies chasing nearby, and falls otherwise. Spawns come from `SpawnPoints` markers inside a distance window that the camera cannot see. Any noise at least `crescendo_loudness` wide starts a crescendo.
+- **Director** (`scripts/ai/director.gd`): BUILD_UP -> PEAK -> RELAX, plus SAFE. Stress rises with damage taken and with enemies chasing nearby, and falls otherwise. Spawns come from `SpawnPoints` markers inside a distance window that the camera cannot see. Any noise at least `crescendo_loudness` wide starts a crescendo. During BUILD_UP every sprint footstep also pulls the next spawn closer by `noise_spawn_pull` seconds, so sprinting brings the threat sooner while walking does not.
 - **NoiseBus** (`scripts/combat/noise_bus.gd`): `NoiseBus.emit(tree, origin, radius, source)` tells every listener in range. Enemies investigate; the director listens for crescendos.
 - The navmesh is baked from the level's static colliders when the scene starts (`scripts/battlefield/battlefield.gd`).
 
@@ -144,7 +144,7 @@ docs/screenshot.png      Screenshot used in this README
 - Select `resources/heavy_profile.tres` or `resources/light_profile.tres` in the FileSystem dock and edit the values in the Inspector. Changes apply the next time you run the project.
 - `Player` exports `gravity`, `max_step_height` and `kill_height`.
 - `CameraRig` exports mouse sensitivity, pitch limits, zoom range and step, and follow smoothing.
-- Combat tuning is exported with ranges, grouped in the Inspector: `Survivor` (Evade, Hit reactions, Downed, Noise), `Enemy` (Movement, Perception, Patrol, Attack, Stagger), `Hitbox` (damage, knockback), `AllyFighter` (Movement, Weapon, Support) and `Director` (Stress, Phases, Spawning, Crescendo, Safe room).
+- Combat tuning is exported with ranges, grouped in the Inspector: `Survivor` (Evade, Hit reactions, Downed, Noise), `Enemy` (Movement, Perception, Patrol, Attack, Stagger), `Hitbox` (damage, knockback), `AllyFighter` (Movement, Weapon, Support) and `Director` (Stress, Phases, Spawning, Crescendo, Noise, Safe room).
 - To add a third feel, create another `MovementProfile` resource and extend `Player._unhandled_input` to cycle through it.
 
 ## Known limitations

@@ -257,6 +257,7 @@ func _run() -> void:
 	_main.queue_free()
 	await _frames(2)
 	await _test_battlefield()
+	await _test_sprint_noise()
 
 	print("")
 	print("%s: %d failure(s)" % ["FAILED" if _failures > 0 else "ALL CHECKS PASSED", _failures])
@@ -311,6 +312,13 @@ func _test_combat_invariants() -> void:
 	survivor.dodge_duration = survivor.iframe_duration * 0.5
 	_check(survivor.iframe_duration <= survivor.dodge_duration, "shortening dodge_duration shortens iframe_duration")
 	survivor.free()
+	var noisy := survivor_scene.instantiate() as Survivor
+	var loudness_director := Director.new()
+	var loudness := loudness_director.crescendo_loudness
+	loudness_director.free()
+	_check(noisy.sprint_noise_radius < loudness, "sprint footsteps stay below the crescendo loudness (%.0f < %.0f)" % [noisy.sprint_noise_radius, loudness])
+	_check(noisy.sprint_noise_radius >= 20.0, "sprint footsteps carry well past 9 m (%.0f m)" % noisy.sprint_noise_radius)
+	noisy.free()
 
 
 func _place_body(body: CharacterBody3D, pos: Vector3, yaw: float = 0.0) -> void:
@@ -540,3 +548,82 @@ func _state_duration_ms(entries: Array, from_state: int, to_state: int) -> float
 		if entries[i][0] == to_state and entries[i - 1][0] == from_state:
 			return float(entries[i][1] - entries[i - 1][1])
 	return 0.0
+
+
+## Sprinting is loud: it wakes things farther away and brings the next spawn sooner. Walking does neither.
+func _test_sprint_noise() -> void:
+	var field: Node = (load("res://scenes/battlefield.tscn") as PackedScene).instantiate()
+	var director: Director = field.get_node("Director")
+	director.active = false
+	root.add_child(field)
+	await _frames(30)
+	var survivor: Survivor = field.get_node("Survivor")
+	var enemy: Enemy = field.get_node("Enemies/Enemy1")
+	for node in ["Enemies/Brute1", "Allies/Ally1", "Allies/Ally2"]:
+		_set_enabled(field.get_node(node), false)
+
+	# --- Director: only the survivor's own footsteps pull the spawn closer, and only in BUILD_UP ---
+	director.active = true
+	director.initial_delay = 600.0
+	var origin := survivor.global_position
+	var step := director.noise_spawn_pull
+	_check(step > 0.0, "noise_spawn_pull is positive by default (%.2f s)" % step)
+	director._spawn_timer = 100.0
+	director.hear_noise(origin, survivor.sprint_noise_radius, survivor)
+	_check(is_equal_approx(director._spawn_timer, 100.0 - step), "a sprint footstep pulls the next spawn closer by noise_spawn_pull")
+	director._spawn_timer = 100.0
+	director.hear_noise(origin, survivor.sprint_noise_radius, enemy)
+	_check(is_equal_approx(director._spawn_timer, 100.0), "noise from anything but the survivor does not pull spawns")
+	director._spawn_timer = 0.1
+	director.hear_noise(origin, survivor.sprint_noise_radius, survivor)
+	_check(director._spawn_timer == 0.0, "the pull never takes the spawn timer below zero")
+	director._set_phase(Director.Phase.RELAX)
+	director._spawn_timer = 100.0
+	director.hear_noise(origin, survivor.sprint_noise_radius, survivor)
+	_check(is_equal_approx(director._spawn_timer, 100.0), "no pull while the director is relaxing")
+	director._set_phase(Director.Phase.PEAK)
+	director._spawn_timer = 100.0
+	director.hear_noise(origin, survivor.sprint_noise_radius, survivor)
+	_check(is_equal_approx(director._spawn_timer, 100.0), "no pull during a peak (spawns already come fast)")
+	director._set_phase(Director.Phase.BUILD_UP)
+
+	# --- Real movement: sprinting pulls spawns closer than walking does ---
+	director.build_up_spawn_interval = 600.0
+	var drops: Array[float] = []
+	for sprint in [false, true]:
+		_place_body(survivor, Vector3(6, 0.1, 8))
+		director._spawn_timer = 100.0
+		await _frames(5)
+		var before := director._spawn_timer
+		Input.action_press("move_forward")
+		if sprint:
+			Input.action_press("sprint")
+		await _frames(60)
+		_release_all()
+		drops.append(before - director._spawn_timer)
+	_check(drops[0] > 0.9 and drops[0] < 1.2, "walking only runs the spawn clock (%.2f s in 1 s)" % drops[0])
+	_check(drops[1] > drops[0] + 0.8, "sprinting for 1 s pulls the next spawn closer (%.2f s vs %.2f s walking)" % [drops[1], drops[0]])
+	director.active = false
+
+	# --- Enemies: an enemy 18 m behind, facing away, hears a sprint but not a walk ---
+	await _frames(60)
+	_set_enabled(enemy, true)
+	for sprint in [false, true]:
+		_place_body(survivor, Vector3(6, 0.1, -16))
+		_place_body(enemy, Vector3(6, 0.1, 2), PI) # Facing +Z, away from the survivor.
+		enemy.state = Enemy.State.IDLE
+		await _frames(5)
+		Input.action_press("move_forward")
+		if sprint:
+			Input.action_press("sprint")
+		await _frames(45)
+		_release_all()
+		var distance := enemy.global_position.distance_to(survivor.global_position)
+		var heard := enemy.state == Enemy.State.INVESTIGATE or enemy.state == Enemy.State.CHASE
+		if sprint:
+			_check(heard and distance > 9.0, "sprinting is heard by an enemy %.0f m away (state %s)" % [distance, enemy.get_state_name()])
+		else:
+			_check(not heard, "walking is not heard by the same enemy (state %s)" % enemy.get_state_name())
+
+	field.queue_free()
+	await _frames(2)

@@ -82,6 +82,11 @@ enum Phase { BUILD_UP, PEAK, RELAX, SAFE }
 ## Length of the forced PEAK after a crescendo (s).
 @export_range(0.5, 300.0, 0.5) var crescendo_peak_duration: float = 20.0
 
+@export_group("Noise")
+## Every sprint footstep the survivor makes during BUILD_UP pulls the next spawn this many
+## seconds closer, so a loud runner brings the threat sooner. Walking never does (it is silent).
+@export_range(0.0, 5.0, 0.05) var noise_spawn_pull: float = 0.6
+
 @export_group("Safe room")
 ## Stress lost per second inside a safe room.
 @export_range(0.0, 200.0, 1.0) var safe_stress_decay_per_second: float = 20.0
@@ -134,10 +139,13 @@ func trigger_crescendo(origin: Vector3) -> void:
 	_spawn_timer = peak_spawn_interval
 
 
-## Noise listener hook: loud enough noises are crescendos.
-func hear_noise(origin: Vector3, radius: float, _source: Node) -> void:
+## Noise listener hook: loud enough noises are crescendos; the survivor's own footsteps
+## during BUILD_UP bring the next spawn closer (see noise_spawn_pull).
+func hear_noise(origin: Vector3, radius: float, source: Node) -> void:
 	if radius >= crescendo_loudness:
 		trigger_crescendo(origin)
+	elif active and source == survivor and phase == Phase.BUILD_UP:
+		_spawn_timer = maxf(0.0, _spawn_timer - noise_spawn_pull)
 
 
 func enter_safe_room() -> void:

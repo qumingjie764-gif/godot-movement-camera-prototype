@@ -57,7 +57,8 @@ const GROUP: StringName = &"survivors"
 
 @export_group("Noise")
 ## Radius (m) of the footstep noise made while sprinting. 0 makes sprinting silent.
-@export_range(0.0, 100.0, 0.5) var sprint_noise_radius: float = 9.0
+## Keep it below Director.crescendo_loudness (40 m), or every sprint footstep sets off a crescendo.
+@export_range(0.0, 100.0, 0.5) var sprint_noise_radius: float = 26.0
 ## Seconds between sprint footstep noises.
 @export_range(0.05, 5.0, 0.05) var sprint_noise_interval: float = 0.5
 
