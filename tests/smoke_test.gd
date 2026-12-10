@@ -258,6 +258,7 @@ func _run() -> void:
 	await _frames(2)
 	await _test_battlefield()
 	await _test_sprint_noise()
+	await _test_gates()
 
 	print("")
 	print("%s: %d failure(s)" % ["FAILED" if _failures > 0 else "ALL CHECKS PASSED", _failures])
@@ -362,6 +363,9 @@ func _test_battlefield() -> void:
 	_check(survivor.profile == survivor.heavy_profile, "survivor keeps the Player movement profiles")
 	_check(field.get_node_or_null("CrescendoTrigger") is CrescendoTrigger and field.get_node_or_null("SafeRoom") is SafeRoom,
 			"battlefield has a crescendo trigger and a safe room")
+
+	for gate in get_nodes_in_group(Gate.GROUP):
+		(gate as Gate).active = false # Gates have their own test below.
 
 	# Isolate one enemy and the survivor.
 	for ally in allies:
@@ -561,6 +565,8 @@ func _test_sprint_noise() -> void:
 	var enemy: Enemy = field.get_node("Enemies/Enemy1")
 	for node in ["Enemies/Brute1", "Allies/Ally1", "Allies/Ally2"]:
 		_set_enabled(field.get_node(node), false)
+	for gate in get_nodes_in_group(Gate.GROUP):
+		(gate as Gate).active = false
 
 	# --- Director: only the survivor's own footsteps pull the spawn closer, and only in BUILD_UP ---
 	director.active = true
@@ -627,3 +633,260 @@ func _test_sprint_noise() -> void:
 
 	field.queue_free()
 	await _frames(2)
+
+
+## True when the camera has a clear line to the chest of something standing at `position`
+## (a simpler check than SightCheck, used to double-check it).
+func _camera_sees(camera: Camera3D, position: Vector3) -> bool:
+	var chest := position + Vector3.UP * 1.1
+	if not camera.is_position_in_frustum(chest):
+		return false
+	var query := PhysicsRayQueryParameters3D.create(camera.global_position, chest, Layers.WORLD)
+	return camera.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+func _gate_enemies(gate_name: String) -> Array[Enemy]:
+	var result: Array[Enemy] = []
+	for node in get_nodes_in_group(Enemy.GROUP):
+		var enemy := node as Enemy
+		if enemy.has_meta(&"gate") and enemy.get_meta(&"gate") == gate_name and not enemy.is_queued_for_deletion():
+			result.append(enemy)
+	return result
+
+
+## Ambush gates: dormant enemies load out of view, wait, and spring once.
+func _test_gates() -> void:
+	var field: Node = (load("res://scenes/battlefield.tscn") as PackedScene).instantiate()
+	var director: Director = field.get_node("Director")
+	director.active = false
+	root.add_child(field)
+	await _frames(20)
+	var survivor: Survivor = field.get_node("Survivor")
+	var hud: CombatHud = field.get_node("CombatHud")
+	var gate1: Gate = field.get_node("Gates/Gate1")
+	var gate2: Gate = field.get_node("Gates/Gate2")
+	var gate3: Gate = field.get_node("Gates/Gate3")
+	for node in ["Enemies/Enemy1", "Enemies/Brute1", "Allies/Ally1", "Allies/Ally2"]:
+		_set_enabled(field.get_node(node), false)
+	for gate in [gate1, gate2, gate3]:
+		gate.active = false
+		gate.armed = true
+		gate.planned_count = 3
+	director.initial_delay = 600.0
+	director.build_up_spawn_interval = 1.0e9
+	director.active = true
+	director._spawn_timer = 1.0e9
+	_check(get_nodes_in_group(Gate.GROUP).size() == 3, "the battlefield has three ambush gates")
+	_check(gate3.global_position.z < -100.0 and gate3.global_position.z > -118.0, "one gate sits just before the safe room")
+
+	# --- Invariants ---
+	var probe := Gate.new()
+	probe.strike_distance = 40.0
+	_check(probe.load_distance >= probe.strike_distance + Gate.TRIGGER_GAP, "raising strike_distance raises load_distance")
+	probe.load_distance = 10.0
+	_check(probe.load_distance >= probe.strike_distance + Gate.TRIGGER_GAP, "load_distance cannot be set below the strike trigger")
+	probe.unload_distance = 11.0
+	_check(probe.unload_distance >= probe.load_distance + 1.0, "unload_distance stays beyond load_distance")
+	probe.free()
+
+	# --- Dormant enemy behaviour ---
+	var scene: PackedScene = load("res://scenes/enemy.tscn")
+	var sleeper := scene.instantiate() as Enemy
+	field.add_child(sleeper)
+	_place_body(sleeper, Vector3(-6, 0.1, 6))
+	_place_body(survivor, Vector3(-6, 0.1, 4)) # 2 m in front of it, well inside its sensing range.
+	sleeper.ambush_growl_interval = 0.5
+	sleeper.ambush()
+	var growls := [0]
+	sleeper.growled.connect(func() -> void: growls[0] += 1)
+	sleeper.hear_noise(sleeper.global_position, 60.0, survivor)
+	await _frames(45)
+	_check(sleeper.state == Enemy.State.AMBUSH, "a dormant enemy ignores noise and a survivor standing next to it")
+	_check(growls[0] >= 1, "a dormant enemy growls now and then as a hint (%d)" % growls[0])
+	sleeper.hurtbox.take_hit(HitData.create(5.0, survivor))
+	var woke := await _wait_for(func() -> bool: return sleeper.state != Enemy.State.AMBUSH, 30)
+	_check(woke, "shooting a dormant enemy wakes it (state %s)" % sleeper.get_state_name())
+	sleeper.queue_free()
+
+	# --- Loading: out of view, far enough, only when approaching ---
+	_place_body(survivor, Vector3(0, 0.1, -16))
+	await _frames(90) # Let the camera catch up.
+	var camera := root.get_camera_3d()
+	_check(camera != null, "the battlefield has an active camera")
+	_check(gate1.hidden_closets().size() == 2, "both closets of a gate are hidden from the approach side")
+	var visible_loads: Array = []
+	gate1.loaded.connect(func(_count: int) -> void:
+		for e in gate1.enemies:
+			visible_loads.append([SightCheck.is_hidden(camera, e.global_position), not _camera_sees(camera, e.global_position),
+					e.global_position.distance_to(survivor.global_position) >= gate1.min_load_distance]))
+	gate1.active = true
+	var loaded := await _wait_for(func() -> bool: return gate1.state == Gate.State.LOADED, 120)
+	_check(loaded, "a gate loads when the survivor comes within its load distance (%.0f m)" % gate1.flat_distance())
+	_check(gate1.enemies.size() == 2, "a gate loads the planned number of enemies, up to its closets (%d of 3)" % gate1.enemies.size())
+	_check(not visible_loads.is_empty() and visible_loads.all(func(r: Array) -> bool: return r[0]),
+			"dormant enemies are out of the camera's view when they load (multi-height check)")
+	_check(visible_loads.all(func(r: Array) -> bool: return r[1]), "...and a plain line-of-sight check agrees")
+	_check(visible_loads.all(func(r: Array) -> bool: return r[2]), "...and they load at least min_load_distance away")
+	_check(gate1.enemies.all(func(e: Enemy) -> bool: return e.state == Enemy.State.AMBUSH), "loaded enemies are dormant")
+	gate1.active = false
+	_place_body(survivor, Vector3(0, 0.1, -66)) # Beyond the gate, looking back at its closets.
+	rig_face(field, PI)
+	await _frames(60)
+	_check(gate1.hidden_closets().is_empty(), "closets the camera can see are never used")
+	rig_face(field, 0.0)
+	await _frames(60)
+	gate1.active = true
+
+	# --- Nothing attacks before the strike trigger ---
+	_place_body(survivor, Vector3(0, 0.1, -16))
+	await _frames(120)
+	_check(gate1.state == Gate.State.LOADED and gate1.enemies.all(func(e: Enemy) -> bool: return e.state == Enemy.State.AMBUSH),
+			"enemies stay dormant while the survivor is far from the gate")
+	_place_body(survivor, Vector3(0, 0.1, -44.5 + gate1.strike_distance + 1.5))
+	await _frames(90)
+	_check(gate1.state == Gate.State.LOADED and gate1.enemies.all(func(e: Enemy) -> bool: return e.state == Enemy.State.AMBUSH),
+			"enemies stay dormant just outside the strike distance")
+	_check(is_equal_approx(survivor.health.current, survivor.health.max_health), "the survivor is untouched before the strike")
+
+	# --- The strike fires once, with readable windups ---
+	var strikes := [0]
+	gate1.struck.connect(func(_count: int) -> void: strikes[0] += 1)
+	var ambushers: Array[Enemy] = gate1.enemies.duplicate()
+	var logs := {}
+	for e in ambushers:
+		logs[e] = []
+		e.state_changed.connect(func(st: Enemy.State, _old: Enemy.State) -> void: logs[e].append([st, Time.get_ticks_msec()]))
+	survivor.health.invulnerable = true
+	_place_body(survivor, Vector3(0, 0.1, -44.5 + gate1.strike_distance - 1.0))
+	await _frames(2)
+	_check(strikes[0] == 1 and gate1.state == Gate.State.FIRED, "reaching the strike distance fires the gate once")
+	var closest := 999.0
+	for e in ambushers:
+		closest = minf(closest, e.global_position.distance_to(survivor.global_position))
+	_check(closest > ambushers[0].attack_range + 2.0, "no sprung enemy starts within striking range (%.1f m)" % closest)
+	var chasing := await _wait_for(func() -> bool: return ambushers.any(func(e: Enemy) -> bool: return e.state == Enemy.State.CHASE), 90)
+	_check(chasing, "sprung enemies chase after their short wake-up")
+	var winding := await _wait_for(func() -> bool: return ambushers.any(func(e: Enemy) -> bool: return e.state == Enemy.State.WINDUP), 600)
+	_check(winding, "sprung enemies attack through the normal windup")
+	await _wait_for(func() -> bool: return ambushers.any(func(e: Enemy) -> bool: return e.state == Enemy.State.STRIKE), 120)
+	var shortest := 99999.0
+	_check(ambushers.any(func(e: Enemy) -> bool: return _state_duration_ms(logs[e], Enemy.State.WINDUP, Enemy.State.STRIKE) > 0.0), "a gate enemy completes a windup into a strike")
+	for e in ambushers:
+		var ms := _state_duration_ms(logs[e], Enemy.State.WINDUP, Enemy.State.STRIKE)
+		if ms > 0.0:
+			shortest = minf(shortest, ms)
+	_check(shortest >= ambushers[0].windup_time * 1000.0 * 0.85, "every gate strike has the full readable windup (%.0f ms)" % shortest)
+	_place_body(survivor, Vector3(0, 0.1, -10))
+	await _frames(30)
+	_place_body(survivor, Vector3(0, 0.1, -44.5 + gate1.strike_distance - 1.0))
+	await _frames(60)
+	_check(strikes[0] == 1 and gate1.state == Gate.State.FIRED, "a gate that has fired never fires again")
+	_check(_gate_enemies("Gate1").size() == ambushers.size(), "a fired gate does not reload")
+	survivor.health.invulnerable = false
+	for node in get_nodes_in_group(Enemy.GROUP):
+		(node as Enemy).health.apply_damage(99999.0)
+	await _frames(30)
+	survivor.respawn()
+
+	# --- No gates while relaxing or in a safe room ---
+	director._set_phase(Director.Phase.RELAX)
+	director.stress = 0.0
+	gate2.active = true
+	_place_body(survivor, Vector3(0, 0.1, -72.0 + 25.0))
+	await _frames(90)
+	_check(gate2.state == Gate.State.IDLE and gate2.enemies.is_empty(), "a gate does not load during RELAX")
+	_check(director.request_gate_enemies(gate2) == 0, "the director sends no gate enemies during RELAX")
+	director._set_phase(Director.Phase.BUILD_UP)
+	director.enter_safe_room()
+	gate3.active = true
+	_place_body(survivor, Vector3(0, 0.1, -113.5 + 25.0))
+	await _frames(90)
+	_check(director.phase == Director.Phase.SAFE and gate3.state == Gate.State.IDLE and gate3.enemies.is_empty(),
+			"a gate does not load while the director is in a safe room")
+	_check(director.request_gate_enemies(gate3) == 0, "the director sends no gate enemies in a safe room")
+	director.exit_safe_room()
+	director._set_phase(Director.Phase.BUILD_UP)
+	var loaded_again := await _wait_for(func() -> bool: return gate3.state == Gate.State.LOADED, 120)
+	_check(loaded_again, "the gate loads once pacing allows it again")
+	# Loaded, then the pacing turns to RELAX before the strike: the gate stands down.
+	var waiting: Array[Enemy] = gate3.enemies.duplicate()
+	director._set_phase(Director.Phase.RELAX)
+	_place_body(survivor, Vector3(0, 0.1, -113.5 + gate3.strike_distance - 1.0))
+	await _frames(5)
+	_check(gate3.state == Gate.State.STOOD_DOWN, "a loaded gate stands down if the director is relaxing at strike time")
+	_check(waiting.all(func(e) -> bool: return not is_instance_valid(e) or e.is_queued_for_deletion() or e.state == Enemy.State.AMBUSH),
+			"standing down never springs the enemies")
+	await _frames(5)
+	_check(waiting.all(func(e) -> bool: return not is_instance_valid(e)), "standing down removes the dormant enemies")
+
+	# --- Backtracking unloads a loaded gate, and it can load again ---
+	director._set_phase(Director.Phase.BUILD_UP)
+	gate2.state = Gate.State.IDLE
+	_place_body(survivor, Vector3(0, 0.1, -72.0 + 25.0))
+	var loaded2 := await _wait_for(func() -> bool: return gate2.state == Gate.State.LOADED, 120)
+	_check(loaded2, "gate 2 loads on approach")
+	var sleepers: Array[Enemy] = gate2.enemies.duplicate()
+	_place_body(survivor, Vector3(0, 0.1, -72.0 + gate2.unload_distance + 5.0))
+	await _frames(5)
+	_check(gate2.state == Gate.State.IDLE, "backtracking far away resets a loaded gate")
+	await _frames(5)
+	_check(sleepers.all(func(e) -> bool: return not is_instance_valid(e)), "dormant enemies are removed when the survivor backtracks")
+	_place_body(survivor, Vector3(0, 0.1, -72.0 + 25.0))
+	var reloaded := await _wait_for(func() -> bool: return gate2.state == Gate.State.LOADED, 120)
+	_check(reloaded, "an unloaded gate loads again on the next approach")
+	gate2._free_enemies()
+	gate2.state = Gate.State.STOOD_DOWN
+
+	# --- The director picks live gates from a seed ---
+	director.min_live_gates = 1
+	director.max_live_gates = 2
+	director.gate_min_enemies = 1
+	director.gate_max_enemies = 4
+	var plans: Array = []
+	for seed_value in [11, 11, 12, 13, 14, 15, 16, 17, 18]:
+		var live := director.plan_gates(seed_value)
+		var plan: Array = []
+		for gate in [gate1, gate2, gate3]:
+			plan.append([gate.armed, gate.planned_count])
+		plans.append(plan)
+		_check(live.size() >= 1 and live.size() <= 2, "seed %d makes %d gate(s) live (limits 1..2)" % [seed_value, live.size()])
+	_check(plans[0] == plans[1], "the same seed gives the same live gates and strengths")
+	var distinct := {}
+	for plan in plans:
+		distinct[str(plan)] = true
+	_check(distinct.size() > 1, "different seeds give different plans (%d distinct)" % distinct.size())
+	_check(plans.all(func(plan: Array) -> bool: return plan.all(func(g: Array) -> bool: return g[1] >= 1 and g[1] <= 4)),
+			"planned gate strengths stay within the limits")
+	director.min_live_gates = 6
+	_check(director.max_live_gates >= 6, "raising min_live_gates raises max_live_gates")
+	_check(director.plan_gates(5).size() == 3, "more live gates than gates just makes them all live")
+
+	# --- Stress and the alive limit scale a gate's strength ---
+	gate1.armed = true
+	gate1.planned_count = 4
+	director._set_phase(Director.Phase.BUILD_UP)
+	director.stress = 0.0
+	director.max_alive = 50
+	_check(director.request_gate_enemies(gate1) == 4, "a calm survivor faces the full planned gate strength")
+	director.stress = 100.0
+	_check(director.request_gate_enemies(gate1) == 2, "a stressed survivor faces a reduced gate strength")
+	director.max_alive = 1
+	_check(director.request_gate_enemies(gate1) <= 1, "the alive limit caps gate strength")
+	gate1.armed = false
+	director.max_alive = 50
+	_check(director.request_gate_enemies(gate1) == 0, "a gate that is not live this run never sends enemies")
+
+	# --- HUD ---
+	var text := hud.build_status_text()
+	_check(text.contains("Gates:") and text.contains("Gate1: FIRED") and text.contains("Gate2: skipped"),
+			"the debug HUD lists the state of each gate")
+
+	field.queue_free()
+	await _frames(2)
+
+
+## Turns the battlefield's camera rig to face `yaw` (0 faces down the route, PI faces back at the start).
+func rig_face(field: Node, yaw: float) -> void:
+	var rig: CameraRig = field.get_node("CameraRig")
+	rig._yaw = yaw
+	rig._apply_rotation()

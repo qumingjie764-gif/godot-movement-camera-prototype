@@ -87,6 +87,31 @@ enum Phase { BUILD_UP, PEAK, RELAX, SAFE }
 ## seconds closer, so a loud runner brings the threat sooner. Walking never does (it is silent).
 @export_range(0.0, 5.0, 0.05) var noise_spawn_pull: float = 0.6
 
+@export_group("Gates")
+## Gate children of this node are the ambush gates along the route (see Gate).
+@export var gates: Node3D
+## Seeds the choice of live gates and their strength. 0 picks a new seed every run.
+@export var gate_seed: int = 0
+## How many gates are live on a run (the rest stay quiet): a random number between these two.
+@export_range(0, 12, 1) var min_live_gates: int = 1:
+	set(value):
+		min_live_gates = value
+		max_live_gates = maxi(max_live_gates, min_live_gates)
+@export_range(0, 12, 1) var max_live_gates: int = 2:
+	set(value):
+		max_live_gates = maxi(value, min_live_gates)
+## Each live gate sends a random number of enemies between these two ...
+@export_range(1, 8, 1) var gate_min_enemies: int = 1:
+	set(value):
+		gate_min_enemies = value
+		gate_max_enemies = maxi(gate_max_enemies, gate_min_enemies)
+@export_range(1, 8, 1) var gate_max_enemies: int = 2:
+	set(value):
+		gate_max_enemies = maxi(value, gate_min_enemies)
+## ... scaled down when the survivor is already stressed: at stress 100 a gate sends this
+## fraction of its planned enemies (never fewer than one).
+@export_range(0.0, 1.0, 0.05) var gate_stress_scale: float = 0.5
+
 @export_group("Safe room")
 ## Stress lost per second inside a safe room.
 @export_range(0.0, 200.0, 1.0) var safe_stress_decay_per_second: float = 20.0
@@ -99,6 +124,8 @@ var _phase_time: float = 0.0
 var _spawn_timer: float = 0.0
 var _current_peak_duration: float = 0.0
 var _safe_room_count: int = 0
+## Seed used by the last plan_gates() call.
+var last_gate_seed: int = 0
 
 
 func _ready() -> void:
@@ -109,6 +136,7 @@ func _ready() -> void:
 		survivor.health.damaged.connect(_on_survivor_damaged)
 	if enemy_container == null:
 		enemy_container = get_parent() as Node3D
+	plan_gates()
 
 
 func _physics_process(delta: float) -> void:
@@ -185,6 +213,54 @@ func spawn_enemy() -> Enemy:
 		enemy.investigate(survivor.global_position)
 	enemy_spawned.emit(enemy)
 	return enemy
+
+
+## Picks which gates are live on this run and how many enemies each plans to send, using a
+## seeded RandomNumberGenerator: the same seed always gives the same plan. A seed of 0 uses
+## a fresh random seed. Returns the live gates.
+func plan_gates(seed_value: int = gate_seed) -> Array[Gate]:
+	var live: Array[Gate] = []
+	if gates == null:
+		return live
+	var all: Array[Gate] = []
+	for child in gates.get_children():
+		if child is Gate:
+			all.append(child)
+	var rng := RandomNumberGenerator.new()
+	last_gate_seed = seed_value if seed_value != 0 else randi()
+	rng.seed = last_gate_seed
+	var order: Array[int] = []
+	for i in all.size():
+		order.append(i)
+	for i in range(order.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var swap := order[i]
+		order[i] = order[j]
+		order[j] = swap
+	var live_count := rng.randi_range(mini(min_live_gates, all.size()), mini(max_live_gates, all.size()))
+	var live_indices := order.slice(0, live_count)
+	for i in all.size():
+		var gate := all[i]
+		gate.armed = live_indices.has(i)
+		gate.planned_count = rng.randi_range(gate_min_enemies, gate_max_enemies)
+		if gate.armed:
+			live.append(gate)
+	return live
+
+
+## Gates may load and strike only while the director is on, not relaxing and not in a safe room.
+func gate_allowed() -> bool:
+	return active and phase != Phase.RELAX and phase != Phase.SAFE
+
+
+## Called by a Gate that wants to load: how many enemies it may send right now (0 = not now).
+## Fewer when the survivor is stressed, and never more than the alive limit allows.
+func request_gate_enemies(gate: Gate) -> int:
+	if not gate.armed or not gate_allowed():
+		return 0
+	var scale := lerpf(1.0, gate_stress_scale, clampf(stress / 100.0, 0.0, 1.0))
+	var count := maxi(1, roundi(gate.planned_count * scale))
+	return clampi(count, 0, max_alive - alive_enemy_count())
 
 
 func alive_enemy_count() -> int:

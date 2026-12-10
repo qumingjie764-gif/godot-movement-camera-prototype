@@ -5,6 +5,7 @@ extends CharacterBody3D
 ## State machine:
 ##   IDLE / PATROL -> (hears a noise) INVESTIGATE -> (sees a target) CHASE
 ##   CHASE -> (in range) WINDUP -> STRIKE -> RECOVER -> CHASE
+##   AMBUSH (dormant, set by a Gate) -> spring() -> CHASE; a hit also wakes it
 ##   any living state -> STAGGER when enough damage lands quickly (poise break)
 ##   any state -> DEAD
 ## The windup is deliberately long and loud: a glowing tell grows over the head
@@ -14,10 +15,14 @@ extends CharacterBody3D
 ## destination until the navigation map is ready.
 
 signal state_changed(new_state: State, old_state: State)
+## Emitted now and then while waiting in ambush: a hook for a low growl sound, a readable hint.
+signal growled
 
-enum State { IDLE, PATROL, INVESTIGATE, CHASE, WINDUP, STRIKE, RECOVER, STAGGER, DEAD }
+enum State { IDLE, PATROL, INVESTIGATE, AMBUSH, CHASE, WINDUP, STRIKE, RECOVER, STAGGER, DEAD }
 
 const GROUP: StringName = &"enemies"
+## Height of the model while crouched in ambush, as a fraction of standing height.
+const AMBUSH_CROUCH: float = 0.75
 ## Direction the model faces at zero rotation.
 const MODEL_FORWARD: Vector3 = Vector3.FORWARD
 
@@ -68,6 +73,12 @@ const MODEL_FORWARD: Vector3 = Vector3.FORWARD
 ## Vulnerable pause after a strike (s).
 @export_range(0.0, 5.0, 0.05) var recovery_time: float = 0.9
 
+@export_group("Ambush")
+## Seconds between low growls while waiting in ambush (a hint; connect the growled signal to a sound).
+@export_range(0.5, 30.0, 0.5) var ambush_growl_interval: float = 4.0
+## Seconds a sprung enemy spends rising before it starts to move: a readable beat, no instant rushes.
+@export_range(0.0, 3.0, 0.05) var spring_delay: float = 0.4
+
 @export_group("Stagger")
 ## Damage that must land within poise_window seconds to stagger it.
 @export_range(1.0, 5000.0, 1.0) var poise: float = 35.0
@@ -99,6 +110,9 @@ var _patrol_index: int = 0
 var _poise_damage: float = 0.0
 var _poise_timer: float = 0.0
 var _last_nav_target: Vector3 = Vector3.INF
+var _spring_left: float = -1.0
+var _growl_left: float = 0.0
+var _visual_base_scale: Vector3 = Vector3.ONE
 
 
 func _ready() -> void:
@@ -108,6 +122,7 @@ func _ready() -> void:
 	hurtbox.hit_received.connect(_on_hit_received)
 	_tell.visible = false
 	_strike_zone.visible = false
+	_visual_base_scale = _visual.scale
 	_enter(State.PATROL if _has_patrol() else State.IDLE)
 
 
@@ -122,6 +137,7 @@ func _physics_process(delta: float) -> void:
 		State.IDLE: _process_idle(delta)
 		State.PATROL: _process_patrol(delta)
 		State.INVESTIGATE: _process_investigate(delta)
+		State.AMBUSH: _process_ambush(delta)
 		State.CHASE: _process_chase(delta)
 		State.WINDUP: _process_windup(delta)
 		State.STRIKE: _process_strike(delta)
@@ -160,6 +176,28 @@ func hunt(new_target: Node3D, memory: float = 8.0) -> void:
 	_lost_timer = -memory
 	if state in [State.IDLE, State.PATROL, State.INVESTIGATE]:
 		_enter(State.CHASE)
+
+
+## Crouches motionless and ignores sights and noises until spring() or a hit wakes it.
+func ambush() -> void:
+	if state == State.DEAD:
+		return
+	_spring_left = -1.0
+	_enter(State.AMBUSH)
+
+
+## Wakes an ambushing enemy: after spring_delay it chases `new_target`.
+func spring(new_target: Node3D, memory: float = 8.0) -> void:
+	if state != State.AMBUSH or new_target == null:
+		return
+	target = new_target
+	_last_known_position = new_target.global_position
+	_lost_timer = -memory
+	_spring_left = spring_delay
+
+
+func is_ambushing() -> bool:
+	return state == State.AMBUSH
 
 
 func is_dead() -> bool:
@@ -218,6 +256,23 @@ func _process_investigate(delta: float) -> void:
 		return
 	_state_time = 0.0
 	_move_to(_investigate_position, walk_speed, delta)
+
+
+func _process_ambush(delta: float) -> void:
+	_brake(delta)
+	if _spring_left >= 0.0:
+		_spring_left -= delta
+		var rise := 1.0 - clampf(_spring_left / maxf(spring_delay, 0.001), 0.0, 1.0)
+		_set_crouch(lerpf(AMBUSH_CROUCH, 1.0, rise))
+		if _spring_left <= 0.0:
+			_spring_left = -1.0
+			_resume_after_action()
+		return
+	_growl_left -= delta
+	if _growl_left <= 0.0:
+		_growl_left = ambush_growl_interval
+		growled.emit()
+	_set_crouch(AMBUSH_CROUCH + 0.03 * sin(_state_time * 2.0)) # Slow breathing.
 
 
 func _process_chase(delta: float) -> void:
@@ -283,6 +338,9 @@ func _enter(new_state: State) -> void:
 	state = new_state
 	_state_time = 0.0
 	match new_state:
+		State.AMBUSH:
+			_growl_left = ambush_growl_interval * 0.5
+			_set_crouch(AMBUSH_CROUCH)
 		State.WINDUP:
 			_tell.visible = true
 			_tell.scale = Vector3.ONE * 0.4
@@ -296,12 +354,18 @@ func _enter(new_state: State) -> void:
 
 func _exit(old_state: State) -> void:
 	match old_state:
+		State.AMBUSH:
+			_set_crouch(1.0)
 		State.WINDUP:
 			_tell.visible = false
 			_strike_zone.visible = false
 		State.STRIKE:
 			hitbox.active = false
 			_strike_zone.visible = false
+
+
+func _set_crouch(fraction: float) -> void:
+	_visual.scale.y = _visual_base_scale.y * fraction
 
 
 func _resume_after_action() -> void:
@@ -423,7 +487,14 @@ func _on_hit_received(hit: HitData, applied: float) -> void:
 	_poise_damage += applied
 	_poise_timer = poise_window
 	var attacker := hit.source as Node3D
-	if _is_valid_target(attacker) and (target == null or not _is_valid_target(target)):
+	if state == State.AMBUSH:
+		# Shot while waiting: the ambush is blown. Rise at once and go for the attacker.
+		_spring_left = 0.0
+		if _is_valid_target(attacker):
+			target = attacker
+			_last_known_position = attacker.global_position
+			_lost_timer = -lose_target_time
+	elif _is_valid_target(attacker) and (target == null or not _is_valid_target(target)):
 		hunt(attacker, lose_target_time)
 	if _poise_damage >= poise:
 		_poise_damage = 0.0
