@@ -85,7 +85,7 @@ enum Phase { BUILD_UP, PEAK, RELAX, SAFE }
 @export_group("Noise")
 ## Every sprint footstep the survivor makes during BUILD_UP pulls the next spawn this many
 ## seconds closer, so a loud runner brings the threat sooner. Walking never does (it is silent).
-@export_range(0.0, 5.0, 0.05) var noise_spawn_pull: float = 0.6
+@export_range(0.0, 5.0, 0.05) var noise_spawn_pull: float = 0.3
 
 @export_group("Gates")
 ## Gate children of this node are the ambush gates along the route (see Gate).

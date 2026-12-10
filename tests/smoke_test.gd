@@ -456,6 +456,11 @@ func _test_battlefield() -> void:
 			% [basic.chase_speed, survivor_heavy_sprint])
 	_check(brute_probe.chase_speed < basic.chase_speed,
 			"brute chases slower than the basic enemy (%.1f < %.1f m/s)" % [brute_probe.chase_speed, basic.chase_speed])
+	_check(basic.sprint_chase_factor < 1.0 and basic.sprint_chase_factor >= 0.5,
+			"chasers slow down against a sprinter, but not below half speed (factor %.2f)" % basic.sprint_chase_factor)
+	_check(is_equal_approx(basic.chase_speed_against(null), basic.chase_speed), "no target (or a non-sprinting one) is chased at full chase_speed")
+	_check(basic.chase_speed * basic.sprint_chase_factor < survivor_heavy_sprint,
+			"a sprinter outruns a chaser (%.1f < %.1f m/s)" % [basic.chase_speed * basic.sprint_chase_factor, survivor_heavy_sprint])
 	basic.free()
 	brute_probe.free()
 	var pair_dps := 0.0
@@ -608,7 +613,7 @@ func _test_sprint_noise() -> void:
 		_release_all()
 		drops.append(before - director._spawn_timer)
 	_check(drops[0] > 0.9 and drops[0] < 1.2, "walking only runs the spawn clock (%.2f s in 1 s)" % drops[0])
-	_check(drops[1] > drops[0] + 0.8, "sprinting for 1 s pulls the next spawn closer (%.2f s vs %.2f s walking)" % [drops[1], drops[0]])
+	_check(drops[1] > drops[0] + 0.4, "sprinting for 1 s pulls the next spawn closer (%.2f s vs %.2f s walking)" % [drops[1], drops[0]])
 	director.active = false
 
 	# --- Enemies: an enemy 18 m behind, facing away, hears a sprint but not a walk ---

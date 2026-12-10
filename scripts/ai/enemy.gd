@@ -31,6 +31,9 @@ const MODEL_FORWARD: Vector3 = Vector3.FORWARD
 @export_range(0.0, 20.0, 0.1) var walk_speed: float = 2.2
 ## Speed while chasing (m/s). Compare with the survivor's sprint speed: above it, sprinting alone does not shake it off.
 @export_range(0.0, 30.0, 0.1) var chase_speed: float = 6.0
+## Multiplier on chase_speed while the target is sprinting (1 = no change). Below 1 a sprinter can hold
+## distance from a chaser, while a walking target is still caught at chase_speed.
+@export_range(0.1, 1.0, 0.05) var sprint_chase_factor: float = 0.8
 ## How quickly speed changes (m/s^2).
 @export_range(0.5, 200.0, 0.5) var acceleration: float = 18.0
 ## How fast the body turns toward where it is going (rad/s).
@@ -275,6 +278,13 @@ func _process_ambush(delta: float) -> void:
 	_set_crouch(AMBUSH_CROUCH + 0.03 * sin(_state_time * 2.0)) # Slow breathing.
 
 
+## Speed this enemy chases the given target at: slower (sprint_chase_factor) while it sprints.
+func chase_speed_against(chased: Node3D) -> float:
+	if chased != null and chased.has_method("is_sprinting") and chased.is_sprinting():
+		return chase_speed * sprint_chase_factor
+	return chase_speed
+
+
 func _process_chase(delta: float) -> void:
 	if not _is_valid_target(target):
 		target = null
@@ -297,7 +307,7 @@ func _process_chase(delta: float) -> void:
 			return
 		if _lost_timer < 0.0:
 			_last_known_position = target.global_position
-	_move_to(_last_known_position, chase_speed, delta)
+	_move_to(_last_known_position, chase_speed_against(target), delta)
 
 
 func _process_windup(delta: float) -> void:
