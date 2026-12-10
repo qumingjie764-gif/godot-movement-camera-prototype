@@ -31,7 +31,7 @@ const MODEL_FORWARD: Vector3 = Vector3.FORWARD
 @export_range(1.0, 200.0, 0.5) var engage_range: float = 22.0
 ## Seconds between shots.
 @export_range(0.05, 10.0, 0.05) var fire_interval: float = 0.45
-@export_range(0.0, 500.0, 0.5) var damage: float = 7.0
+@export_range(0.0, 500.0, 0.5) var damage: float = 4.5
 ## Small push per shot (m/s); enemies ignore it, it is passed on in HitData.
 @export_range(0.0, 20.0, 0.1) var knockback: float = 0.5
 ## Height of the muzzle above the body origin (m).

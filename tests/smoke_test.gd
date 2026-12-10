@@ -7,6 +7,8 @@ var _failures: int = 0
 var _main: Node
 var _player: Player
 var _rig: CameraRig
+## Sprint speed of the heavy profile, captured before the movement scene is freed.
+var survivor_heavy_sprint: float = 0.0
 
 
 func _initialize() -> void:
@@ -247,6 +249,8 @@ func _run() -> void:
 	await _frames(3)
 	_check(_player.global_position.y > -1.0, "falling out of the world respawns the player")
 
+	survivor_heavy_sprint = _player.heavy_profile.sprint_speed
+
 	# --- Combat slice ---
 	_test_health_component()
 	_test_combat_invariants()
@@ -402,6 +406,10 @@ func _test_battlefield() -> void:
 			"damage lands again after the i-frames")
 
 	# A real strike during i-frames: dodge in place right before the windup ends.
+	# Reset the enemy 6 m ahead of the survivor, facing it, so the check does not depend
+	# on where the earlier fight happened to leave them.
+	_place_body(enemy, survivor.global_position + Vector3(0, 0, -6))
+	enemy.rotation.y = PI
 	_set_enabled(enemy, true)
 	await _wait_for(func() -> bool: return survivor.can_dodge() and not survivor.is_invulnerable(), 120)
 	var speed := survivor.dodge_speed
@@ -429,6 +437,19 @@ func _test_battlefield() -> void:
 	_check(survivor.health.current > 0.0, "revived survivor has health (%.0f)" % survivor.health.current)
 
 	# --- Allies shoot enemies; enough damage staggers and kills ---
+	var basic := (load("res://scenes/enemy.tscn") as PackedScene).instantiate() as Enemy
+	var brute_probe := (load("res://scenes/brute.tscn") as PackedScene).instantiate() as Enemy
+	_check(basic.chase_speed >= survivor_heavy_sprint,
+			"basic enemy chases at least as fast as the survivor sprints (%.1f vs %.1f m/s)"
+			% [basic.chase_speed, survivor_heavy_sprint])
+	_check(brute_probe.chase_speed < basic.chase_speed,
+			"brute chases slower than the basic enemy (%.1f < %.1f m/s)" % [brute_probe.chase_speed, basic.chase_speed])
+	basic.free()
+	brute_probe.free()
+	var pair_dps := 0.0
+	for ally in allies:
+		pair_dps += ally.damage / ally.fire_interval
+	_check(pair_dps > 19.0 and pair_dps < 23.0, "the two allies deal about 21 damage per second (%.1f)" % pair_dps)
 	enemy_log.clear()
 	_place_body(enemy, survivor.global_position + Vector3(0, 0, -12), PI)
 	_set_enabled(enemy, true)

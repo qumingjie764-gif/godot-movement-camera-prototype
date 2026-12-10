@@ -15,7 +15,7 @@ albedo_color = Color(0.45, 0.3, 0.25, 1)
 
 [node name="Brute" instance=ExtResource("1_enemy")]
 walk_speed = 1.8
-chase_speed = 4.0
+chase_speed = 4.8
 turn_rate = 3.0
 eye_height = 2.7
 attack_range = 3.8

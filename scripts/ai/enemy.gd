@@ -24,8 +24,8 @@ const MODEL_FORWARD: Vector3 = Vector3.FORWARD
 @export_group("Movement")
 ## Speed while patrolling or investigating (m/s).
 @export_range(0.0, 20.0, 0.1) var walk_speed: float = 2.2
-## Speed while chasing (m/s). Compare with the survivor's sprint speed: below it, running away works.
-@export_range(0.0, 30.0, 0.1) var chase_speed: float = 5.0
+## Speed while chasing (m/s). Compare with the survivor's sprint speed: above it, sprinting alone does not shake it off.
+@export_range(0.0, 30.0, 0.1) var chase_speed: float = 6.0
 ## How quickly speed changes (m/s^2).
 @export_range(0.5, 200.0, 0.5) var acceleration: float = 18.0
 ## How fast the body turns toward where it is going (rad/s).
