@@ -318,7 +318,7 @@ func _test_combat_invariants() -> void:
 	var loudness := loudness_director.crescendo_loudness
 	loudness_director.free()
 	_check(noisy.sprint_noise_radius < loudness, "sprint footsteps stay below the crescendo loudness (%.0f < %.0f)" % [noisy.sprint_noise_radius, loudness])
-	_check(noisy.sprint_noise_radius >= 20.0, "sprint footsteps carry well past 9 m (%.0f m)" % noisy.sprint_noise_radius)
+	_check(noisy.sprint_noise_radius >= 10.0 and noisy.sprint_noise_radius <= 18.0, "sprint footsteps carry past the old 9 m but stay moderate (%.0f m, rebalanced from 26 m)" % noisy.sprint_noise_radius)
 	noisy.free()
 
 
