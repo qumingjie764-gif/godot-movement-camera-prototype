@@ -93,11 +93,11 @@ enum Phase { BUILD_UP, PEAK, RELAX, SAFE }
 ## Seeds the choice of live gates and their strength. 0 picks a new seed every run.
 @export var gate_seed: int = 0
 ## How many gates are live on a run (the rest stay quiet): a random number between these two.
-@export_range(0, 12, 1) var min_live_gates: int = 1:
+@export_range(0, 12, 1) var min_live_gates: int = 2:
 	set(value):
 		min_live_gates = value
 		max_live_gates = maxi(max_live_gates, min_live_gates)
-@export_range(0, 12, 1) var max_live_gates: int = 2:
+@export_range(0, 12, 1) var max_live_gates: int = 3:
 	set(value):
 		max_live_gates = maxi(value, min_live_gates)
 ## Each live gate sends a random number of enemies between these two ...
