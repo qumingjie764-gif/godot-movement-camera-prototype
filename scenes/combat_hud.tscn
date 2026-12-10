@@ -1,0 +1,97 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/battlefield/combat_hud.gd" id="1_hud"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_bar_bg"]
+bg_color = Color(0, 0, 0, 0.55)
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_health_fill"]
+bg_color = Color(0.3, 0.85, 0.4, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_stress_fill"]
+bg_color = Color(1, 0.5, 0.15, 1)
+
+[node name="CombatHud" type="CanvasLayer"]
+script = ExtResource("1_hud")
+
+[node name="Margin" type="MarginContainer" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 16
+
+[node name="Panels" type="HBoxContainer" parent="Margin"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="HelpLabel" type="Label" parent="Margin/Panels"]
+layout_mode = 2
+size_flags_vertical = 0
+mouse_filter = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 6
+text = "WASD / Arrows  Move
+Shift  Sprint (noisy)
+Space  Jump
+C / Right mouse  Dodge (brief invulnerability)
+Tab  Toggle heavy / light movement
+Mouse  Look around
+Scroll  Zoom camera
+R  Respawn
+Esc  Release mouse (click to capture)"
+
+[node name="Spacer" type="Control" parent="Margin/Panels"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="Stats" type="VBoxContainer" parent="Margin/Panels"]
+custom_minimum_size = Vector2(280, 0)
+layout_mode = 2
+size_flags_vertical = 0
+mouse_filter = 2
+
+[node name="HealthCaption" type="Label" parent="Margin/Panels/Stats"]
+layout_mode = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 6
+text = "Health"
+
+[node name="HealthBar" type="ProgressBar" parent="Margin/Panels/Stats"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 18)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBox_bar_bg")
+theme_override_styles/fill = SubResource("StyleBox_health_fill")
+value = 100.0
+show_percentage = false
+
+[node name="StressCaption" type="Label" parent="Margin/Panels/Stats"]
+layout_mode = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 6
+text = "Director stress"
+
+[node name="StressBar" type="ProgressBar" parent="Margin/Panels/Stats"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 18)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBox_bar_bg")
+theme_override_styles/fill = SubResource("StyleBox_stress_fill")
+show_percentage = false
+
+[node name="CombatStatus" type="Label" parent="Margin/Panels/Stats"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 6
+text = "-"

@@ -104,7 +104,7 @@ func _walk_and_get_peak_height(start: Vector3, frames: int, sprint: bool = false
 func _run() -> void:
 	# --- Input map ---
 	for action in ["move_forward", "move_back", "move_left", "move_right", "jump",
-			"sprint", "toggle_profile", "respawn", "zoom_in", "zoom_out"]:
+			"sprint", "toggle_profile", "respawn", "zoom_in", "zoom_out", "dodge"]:
 		_check(InputMap.has_action(action), "input action defined: %s" % action)
 
 	# --- Scene loads ---
@@ -247,6 +247,13 @@ func _run() -> void:
 	await _frames(3)
 	_check(_player.global_position.y > -1.0, "falling out of the world respawns the player")
 
+	# --- Combat slice ---
+	_test_health_component()
+	_test_combat_invariants()
+	_main.queue_free()
+	await _frames(2)
+	await _test_battlefield()
+
 	print("")
 	print("%s: %d failure(s)" % ["FAILED" if _failures > 0 else "ALL CHECKS PASSED", _failures])
 	quit(1 if _failures > 0 else 0)
@@ -257,3 +264,258 @@ func _tap_wheel(button: MouseButton) -> void:
 	event.button_index = button
 	event.pressed = true
 	Input.parse_input_event(event)
+
+
+# --- Combat slice helpers ---------------------------------------------------------
+
+func _test_health_component() -> void:
+	var health := Health.new()
+	health.max_health = 50.0
+	health.reset()
+	var damaged: Array[float] = []
+	var deaths := [0]
+	health.damaged.connect(func(amount: float, _hit: HitData) -> void: damaged.append(amount))
+	health.died.connect(func() -> void: deaths[0] += 1)
+	_check(is_equal_approx(health.apply_damage(20.0), 20.0) and is_equal_approx(health.current, 30.0),
+			"Health.apply_damage removes hit points")
+	health.invulnerable = true
+	_check(health.apply_damage(10.0) == 0.0 and is_equal_approx(health.current, 30.0),
+			"Health ignores damage while invulnerable")
+	health.invulnerable = false
+	_check(is_equal_approx(health.apply_damage(100.0), 30.0) and health.is_dead() and deaths[0] == 1,
+			"lethal damage is clamped and emits died once")
+	_check(health.apply_damage(5.0) == 0.0 and deaths[0] == 1, "a dead Health takes no more damage")
+	_check(damaged == [20.0, 30.0], "damaged fires only for hits that landed (%s)" % [damaged])
+	health.revive(0.5)
+	_check(not health.is_dead() and is_equal_approx(health.current, 25.0), "revive restores a fraction of max health")
+	health.free()
+
+
+func _test_combat_invariants() -> void:
+	var director := Director.new()
+	director.min_spawn_distance = director.max_spawn_distance + 10.0
+	_check(director.max_spawn_distance >= director.min_spawn_distance,
+			"raising min_spawn_distance past max_spawn_distance raises max_spawn_distance")
+	director.max_spawn_distance = director.min_spawn_distance - 5.0
+	_check(director.max_spawn_distance >= director.min_spawn_distance,
+			"max_spawn_distance cannot be set below min_spawn_distance")
+	director.free()
+	var survivor_scene: PackedScene = load("res://scenes/survivor.tscn")
+	var survivor := survivor_scene.instantiate() as Survivor
+	survivor.iframe_duration = survivor.dodge_duration + 1.0
+	_check(survivor.iframe_duration <= survivor.dodge_duration, "iframe_duration cannot exceed dodge_duration")
+	survivor.dodge_duration = survivor.iframe_duration * 0.5
+	_check(survivor.iframe_duration <= survivor.dodge_duration, "shortening dodge_duration shortens iframe_duration")
+	survivor.free()
+
+
+func _place_body(body: CharacterBody3D, pos: Vector3, yaw: float = 0.0) -> void:
+	body.global_position = pos
+	body.rotation.y = yaw
+	body.velocity = Vector3.ZERO
+	body.reset_physics_interpolation()
+
+
+## Waits up to `max_frames` physics frames for `condition` to become true. Returns whether it did.
+func _wait_for(condition: Callable, max_frames: int) -> bool:
+	for i in max_frames:
+		if condition.call():
+			return true
+		await physics_frame
+	return condition.call()
+
+
+func _set_enabled(node: Node, enabled: bool) -> void:
+	node.process_mode = Node.PROCESS_MODE_INHERIT if enabled else Node.PROCESS_MODE_DISABLED
+
+
+func _test_battlefield() -> void:
+	var scene: PackedScene = load("res://scenes/battlefield.tscn")
+	_check(scene != null, "battlefield scene loads")
+	var field := scene.instantiate()
+	var director: Director = field.get_node("Director")
+	director.active = false # Driven by hand below.
+	root.add_child(field)
+	await _frames(30)
+
+	var survivor: Survivor = field.get_node("Survivor")
+	var enemy: Enemy = field.get_node("Enemies/Enemy1")
+	var brute: Enemy = field.get_node("Enemies/Brute1")
+	var allies: Array[AllyFighter] = [field.get_node("Allies/Ally1"), field.get_node("Allies/Ally2")]
+	var region: NavigationRegion3D = field.get_node("NavigationRegion3D")
+	var hud: CombatHud = field.get_node("CombatHud")
+	_check(region.navigation_mesh.get_polygon_count() > 0,
+			"navmesh is baked (%d polygons)" % region.navigation_mesh.get_polygon_count())
+	_check(survivor.is_on_floor() and survivor.state == Survivor.State.FREE, "survivor stands on the battlefield floor")
+	_check(survivor.profile == survivor.heavy_profile, "survivor keeps the Player movement profiles")
+	_check(field.get_node_or_null("CrescendoTrigger") is CrescendoTrigger and field.get_node_or_null("SafeRoom") is SafeRoom,
+			"battlefield has a crescendo trigger and a safe room")
+
+	# Isolate one enemy and the survivor.
+	for ally in allies:
+		_set_enabled(ally, false)
+	_set_enabled(brute, false)
+
+	# --- Enemy sees the survivor and chases on the navmesh ---
+	var enemy_log: Array = []
+	enemy.state_changed.connect(func(s: Enemy.State, _old: Enemy.State) -> void: enemy_log.append([s, Time.get_ticks_msec()]))
+	_place_body(enemy, Vector3(0, 0.1, -14), PI) # Facing +Z, toward the survivor.
+	_place_body(survivor, Vector3(0, 0.1, -3))
+	var chased := await _wait_for(func() -> bool: return enemy.state == Enemy.State.CHASE, 120)
+	_check(chased, "enemy spots the survivor and reaches CHASE (state %s)" % enemy.get_state_name())
+	_check(NavigationServer3D.map_get_iteration_id(enemy.get_node("NavigationAgent3D").get_navigation_map()) > 0,
+			"navigation map is active")
+	var start_distance := enemy.global_position.distance_to(survivor.global_position)
+	await _frames(40)
+	var chase_distance := enemy.global_position.distance_to(survivor.global_position)
+	_check(chase_distance < start_distance - 1.0,
+			"chasing enemy closes in (%.1f m -> %.1f m)" % [start_distance, chase_distance])
+
+	# --- The telegraphed attack lands and staggers the survivor ---
+	var survivor_states: Array = []
+	survivor.state_changed.connect(func(s: Survivor.State, _old: Survivor.State) -> void: survivor_states.append(s))
+	var full := survivor.health.max_health
+	var hit := await _wait_for(func() -> bool: return survivor.health.current < full, 600)
+	_check(hit, "enemy strike damages the survivor (%.0f / %.0f)" % [survivor.health.current, full])
+	_check(is_equal_approx(full - survivor.health.current, enemy.hitbox.damage),
+			"one strike removes the hitbox damage (%.0f)" % (full - survivor.health.current))
+	_check(Survivor.State.STAGGER in survivor_states or Survivor.State.KNOCKDOWN in survivor_states,
+			"a hit staggers the survivor")
+	var windup_ms := _state_duration_ms(enemy_log, Enemy.State.WINDUP, Enemy.State.STRIKE)
+	_check(windup_ms >= enemy.windup_time * 1000.0 - 40.0,
+			"attack is telegraphed by a %.0f ms windup before the strike" % windup_ms)
+	_check(not survivor.hurtbox.take_hit(HitData.create(10.0, enemy)), "post-hit grace blocks an immediate second hit")
+
+	# --- Dodge i-frames ---
+	_set_enabled(enemy, false)
+	await _wait_for(func() -> bool: return survivor.state == Survivor.State.FREE and not survivor.is_invulnerable(), 120)
+	var before := survivor.health.current
+	_check(survivor.dodge(Vector3.RIGHT), "survivor can dodge")
+	_check(survivor.is_invulnerable(), "dodge grants invulnerability frames")
+	_check(not survivor.hurtbox.take_hit(HitData.create(25.0, enemy, Vector3.FORWARD, 5.0))
+			and is_equal_approx(survivor.health.current, before), "i-frames block damage")
+	_check(not survivor.dodge(Vector3.LEFT), "cannot dodge again mid-dodge")
+	await _wait_for(func() -> bool: return survivor.state == Survivor.State.FREE, 60)
+	_check(not survivor.is_invulnerable(), "i-frames end after the dodge")
+	_check(not survivor.can_dodge(), "dodge has a cooldown")
+	_check(survivor.hurtbox.take_hit(HitData.create(5.0, enemy)) and survivor.health.current < before,
+			"damage lands again after the i-frames")
+
+	# A real strike during i-frames: dodge in place right before the windup ends.
+	_set_enabled(enemy, true)
+	await _wait_for(func() -> bool: return survivor.can_dodge() and not survivor.is_invulnerable(), 120)
+	var speed := survivor.dodge_speed
+	survivor.dodge_speed = 0.0
+	var late := await _wait_for(func() -> bool: return enemy.get_windup_progress() > 0.85, 600)
+	before = survivor.health.current
+	survivor.dodge(Vector3.RIGHT)
+	await _wait_for(func() -> bool: return enemy.state == Enemy.State.RECOVER, 60)
+	_check(late and enemy.state == Enemy.State.RECOVER and is_equal_approx(survivor.health.current, before),
+			"a strike that lands during i-frames does no damage")
+	survivor.dodge_speed = speed
+
+	# --- Downed and revived by an ally ---
+	_set_enabled(enemy, false)
+	_place_body(enemy, Vector3(-15, 0.1, -50))
+	await _wait_for(func() -> bool: return not survivor.is_invulnerable() and survivor.state == Survivor.State.FREE, 120)
+	survivor.hurtbox.take_hit(HitData.create(1000.0, enemy))
+	_check(survivor.is_downed(), "lethal damage downs the survivor")
+	_check(hud.build_status_text().contains("DOWNED"), "HUD shows the downed state")
+	_check(not survivor.dodge(Vector3.RIGHT), "a downed survivor cannot dodge")
+	for ally in allies:
+		_set_enabled(ally, true)
+	var revived := await _wait_for(func() -> bool: return not survivor.is_downed(), 900)
+	_check(revived, "an ally walks over and revives the downed survivor")
+	_check(survivor.health.current > 0.0, "revived survivor has health (%.0f)" % survivor.health.current)
+
+	# --- Allies shoot enemies; enough damage staggers and kills ---
+	enemy_log.clear()
+	_place_body(enemy, survivor.global_position + Vector3(0, 0, -12), PI)
+	_set_enabled(enemy, true)
+	var shot := await _wait_for(func() -> bool: return enemy.health.current < enemy.health.max_health, 240)
+	_check(shot, "allied fighters hit an enemy with hitscan fire")
+	var killed := await _wait_for(func() -> bool: return enemy.is_dead(), 900)
+	_check(killed, "allied fire kills the enemy")
+	_check(enemy_log.any(func(e: Array) -> bool: return e[0] == Enemy.State.STAGGER),
+			"enough damage in a short time staggers the enemy")
+
+	# --- Director phases ---
+	_place_body(survivor, Vector3(0, 0.1, 6))
+	survivor.respawn()
+	director.peak_duration = 1.0
+	director.relax_duration = 0.5
+	director.relax_exit_stress = 100.0
+	director.build_up_spawn_interval = 0.2
+	director.peak_spawn_interval = 0.2
+	director.hide_spawns_from_camera = false
+	director.max_alive = 50
+	var phases: Array = []
+	director.phase_changed.connect(func(p: Director.Phase, _old: Director.Phase) -> void: phases.append(p))
+	var spawned: Array[Enemy] = []
+	director.enemy_spawned.connect(func(e: Enemy) -> void: spawned.append(e))
+	director.active = true
+	_check(director.phase == Director.Phase.BUILD_UP, "director starts in BUILD_UP")
+	director.add_stress(-100.0)
+	director._spawn_timer = 0.0
+	var trickle := await _wait_for(func() -> bool: return not spawned.is_empty(), 60)
+	_check(trickle, "director spawns enemies during BUILD_UP")
+	director.add_stress(100.0)
+	await _frames(2)
+	_check(director.phase == Director.Phase.PEAK, "high stress moves the director to PEAK")
+	var relaxed := await _wait_for(func() -> bool: return director.phase == Director.Phase.RELAX, 120)
+	_check(relaxed, "PEAK fades to RELAX after peak_duration")
+	_check(not director.spawns_allowed() and director.spawn_enemy() == null, "no spawns while relaxing")
+	director.stress = 0.0
+	var rebuilt := await _wait_for(func() -> bool: return director.phase == Director.Phase.BUILD_UP, 120)
+	_check(rebuilt, "RELAX returns to BUILD_UP")
+	_check(phases.slice(0, 3) == [Director.Phase.PEAK, Director.Phase.RELAX, Director.Phase.BUILD_UP],
+			"phase order is BUILD_UP -> PEAK -> RELAX -> BUILD_UP")
+	var damage_stress := director.stress
+	survivor.hurtbox.take_hit(HitData.create(10.0, enemy))
+	_check(director.stress > damage_stress, "damage to the survivor raises stress")
+
+	# --- Crescendo trigger forces a peak ---
+	for e in spawned:
+		if is_instance_valid(e):
+			e.health.apply_damage(99999.0)
+	spawned.clear()
+	director.stress = 0.0
+	director.crescendo_peak_duration = 30.0
+	var trigger: CrescendoTrigger = field.get_node("CrescendoTrigger")
+	var crescendos := [0]
+	director.crescendo_started.connect(func(_origin: Vector3) -> void: crescendos[0] += 1)
+	_place_body(survivor, Vector3(4, 0.1, -82.8))
+	var fired := await _wait_for(func() -> bool: return trigger.has_fired(), 30)
+	_check(fired, "walking into the alarm sets off the crescendo trigger")
+	_check(crescendos[0] == 1 and director.phase == Director.Phase.PEAK, "crescendo noise forces a PEAK")
+	_check(spawned.size() >= 1, "crescendo sends a wave (%d enemies)" % spawned.size())
+	_check(spawned.all(func(e: Enemy) -> bool: return e.state == Enemy.State.CHASE), "crescendo enemies hunt the survivor")
+	_check(not trigger.trigger(), "a one-shot crescendo trigger fires only once")
+
+	# --- Safe room pauses the director ---
+	for e in get_nodes_in_group(Enemy.GROUP):
+		(e as Enemy).health.apply_damage(99999.0)
+	await _wait_for(func() -> bool: return survivor.state == Survivor.State.FREE, 120)
+	_place_body(survivor, Vector3(0, 0.1, -126))
+	var safe := await _wait_for(func() -> bool: return director.phase == Director.Phase.SAFE, 30)
+	_check(safe, "entering the safe room switches the director to SAFE")
+	_check(director.spawn_enemy() == null, "no spawns while in the safe room")
+	_check(hud.build_status_text().contains("Director: SAFE") and hud.build_status_text().contains("Stress"),
+			"HUD shows director phase and stress")
+	survivor.health.current = 50.0
+	await _frames(30)
+	_check(survivor.health.current > 50.0, "the safe room heals the survivor (%.1f)" % survivor.health.current)
+	_place_body(survivor, Vector3(0, 0.1, -108))
+	var left := await _wait_for(func() -> bool: return director.phase == Director.Phase.RELAX, 30)
+	_check(left, "leaving the safe room hands pacing back (RELAX)")
+
+	field.queue_free()
+	await _frames(2)
+
+
+## Milliseconds between the latest entry into `from_state` and the following entry into `to_state`.
+func _state_duration_ms(entries: Array, from_state: int, to_state: int) -> float:
+	for i in range(entries.size() - 1, 0, -1):
+		if entries[i][0] == to_state and entries[i - 1][0] == from_state:
+			return float(entries[i][1] - entries[i - 1][1])
+	return 0.0

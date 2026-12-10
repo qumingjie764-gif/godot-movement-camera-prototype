@@ -16,6 +16,7 @@ A small, generic third-person movement and orbit-camera test for **Godot 4**, wr
 - **Orbit camera** on a `SpringArm3D`: mouse look with pitch limits, scroll-wheel zoom with smoothing, and collision so the camera moves in front of walls instead of going through them.
 - **Test level** from primitives: floor and boundary walls, boxes of different sizes for scale, stairs, a gentle and a steep ramp, a raised platform, jump blocks of increasing height, a tunnel and some pillars for camera-collision testing. A small grid shader makes speed and scale easy to read.
 - **On-screen HUD** with the controls and a live status line (active profile, speed, camera distance).
+- **Combat and pacing slice** in a separate greybox scene, `scenes/battlefield.tscn` (see [Battlefield slice](#battlefield-slice)). The playable character survives by moving, not fighting: creature enemies hunt them, armed NPC allies fight back, and a pacing director decides when the pressure comes.
 - **Headless test** that checks the behaviour above automatically.
 
 ## Controls
@@ -25,6 +26,7 @@ A small, generic third-person movement and orbit-camera test for **Godot 4**, wr
 | `W` `A` `S` `D` / arrow keys | Move (relative to the camera) |
 | `Shift` | Sprint |
 | `Space` | Jump |
+| `C` / right mouse button | Dodge (battlefield scene only) |
 | `Tab` | Toggle heavy / light movement |
 | Mouse | Look around |
 | Scroll wheel | Zoom camera in / out |
@@ -58,7 +60,7 @@ godot --headless --import
 godot --headless --script res://tests/smoke_test.gd
 ```
 
-The test runs about 30 seconds of simulated gameplay in real time and prints `PASS` or `FAIL` per check. The exit code is `0` when everything passes. It checks that:
+The test runs about 45 seconds of simulated gameplay in real time and prints `PASS` or `FAIL` per check. The exit code is `0` when everything passes. It checks that:
 
 - all input actions exist
 - the main scene loads
@@ -69,6 +71,40 @@ The test runs about 30 seconds of simulated gameplay in real time and prints `PA
 - scroll-wheel zoom works and is clamped
 - a wall behind the player pulls the camera in
 - falling out of the world respawns the player
+- the Health component, dodge timing and director spawn-distance invariants hold
+- the battlefield scene loads and its navmesh bakes
+- an enemy spots the survivor, reaches CHASE and closes in on the navmesh
+- a telegraphed strike damages and staggers the survivor; post-hit grace blocks a second hit
+- dodge i-frames block damage (a direct hit and a real enemy strike), then end; dodge has a cooldown
+- lethal damage downs the survivor and an ally revives them
+- allied fire hits, staggers and kills an enemy
+- the director goes BUILD_UP -> PEAK -> RELAX -> BUILD_UP, spawns during build-up and not while relaxing
+- the crescendo trigger forces a PEAK and sends a hunting wave; the safe room pauses spawns and heals
+- the debug HUD shows the downed state, director phase and stress
+
+## Battlefield slice
+
+Open `scenes/battlefield.tscn` and press **F6** (Run Current Scene). Everything is greybox and generic.
+
+The route runs from the start (south) to a safe room (north):
+
+1. **Start**: the survivor and two allied fighters (blue). An enemy patrols the first stretch.
+2. **Main route** with low walls, crates and pillars for cover, and a **short side branch** (green walls) that leaves and rejoins the main route.
+3. **Alarm prop** (red box): touching it sets off a loud noise, which is a **crescendo**. The director forces a PEAK and sends a wave of hunters.
+4. A heavier **Brute** guards the last stretch.
+5. **Safe room** (green, behind a narrow doorway): no spawns while inside, stress drains and health slowly returns.
+
+How the pieces work:
+
+- **Health / Hitbox / Hurtbox** (`scripts/combat/`): `Health` holds hit points and emits `damaged`, `died`, `healed` and `health_changed`. A `Hitbox` (Area3D) damages each overlapping `Hurtbox` once per swing while `active`. A `Hurtbox` forwards the hit to its `Health` and emits `hit_received` so its owner can react. Hitscan weapons call `Hurtbox.take_hit()` directly.
+- **Survivor** (`scripts/survivor.gd`) extends `Player` without changing it: dodge with i-frames and a cooldown, stagger or knockdown when hit, a short grace period after a hit, a downed state with a slow crawl and a bleed-out timer, and footstep noise while sprinting.
+- **Enemy** (`scripts/ai/enemy.gd`): IDLE / PATROL, INVESTIGATE (noises), CHASE, WINDUP -> STRIKE -> RECOVER, STAGGER, DEAD, on a `NavigationAgent3D`. During the windup an orange orb grows over its head and the strike area lights up red on the ground. It stops turning halfway through, so a sideways dodge works. The **Brute** (`scenes/brute.tscn`) is the same script with bigger, slower values.
+- **AllyFighter** (`scripts/ai/ally_fighter.gd`): follows the survivor, shoots the closest visible enemy (hitscan, with a tracer), revives the downed survivor when no enemy is close, and gets back up a while after being downed.
+- **Director** (`scripts/ai/director.gd`): BUILD_UP -> PEAK -> RELAX, plus SAFE. Stress rises with damage taken and with enemies chasing nearby, and falls otherwise. Spawns come from `SpawnPoints` markers inside a distance window that the camera cannot see. Any noise at least `crescendo_loudness` wide starts a crescendo.
+- **NoiseBus** (`scripts/combat/noise_bus.gd`): `NoiseBus.emit(tree, origin, radius, source)` tells every listener in range. Enemies investigate; the director listens for crescendos.
+- The navmesh is baked from the level's static colliders when the scene starts (`scripts/battlefield/battlefield.gd`).
+
+Physics layers (also named in *Project Settings > Layer Names > 3D Physics*): 1 world, 2 player, 3 enemy, 4 ally, 5 player hurtbox, 6 enemy hurtbox, 7 ally hurtbox, 8 trigger. `scripts/combat/layers.gd` has the same values as constants.
 
 ## Project layout
 
@@ -80,11 +116,21 @@ scenes/
   player.tscn            CharacterBody3D with a capsule and a facing marker
   camera_rig.tscn        Node3D -> SpringArm3D -> Camera3D
   hud.tscn               Help text and status label
+  battlefield.tscn       Greybox combat and pacing test route
+  survivor.tscn          player.tscn plus Health, Hurtbox and the Survivor script
+  enemy.tscn             Creature enemy with hitbox, hurtbox and windup tell
+  brute.tscn             Heavier enemy variant (inherits enemy.tscn)
+  ally_fighter.tscn      Armed NPC ally
+  combat_hud.tscn        Debug HUD: health, state, dodge, director phase and stress
 scripts/
   player.gd              Movement, jumping, step-up, profile switching
   movement_profile.gd    Resource with the tunable movement parameters
   camera_rig.gd          Mouse look, zoom, follow, collision setup
   hud.gd                 Status label updates
+  survivor.gd            Player + dodge, hit reactions, downed state
+  combat/                Health, Hitbox, Hurtbox, HitData, NoiseBus, Layers
+  ai/                    Enemy, AllyFighter, Director
+  battlefield/           Battlefield (navmesh bake), CrescendoTrigger, SafeRoom, CombatHud
 resources/
   heavy_profile.tres     "Heavy" parameters
   light_profile.tres     "Light" parameters
@@ -98,6 +144,7 @@ docs/screenshot.png      Screenshot used in this README
 - Select `resources/heavy_profile.tres` or `resources/light_profile.tres` in the FileSystem dock and edit the values in the Inspector. Changes apply the next time you run the project.
 - `Player` exports `gravity`, `max_step_height` and `kill_height`.
 - `CameraRig` exports mouse sensitivity, pitch limits, zoom range and step, and follow smoothing.
+- Combat tuning is exported with ranges, grouped in the Inspector: `Survivor` (Evade, Hit reactions, Downed, Noise), `Enemy` (Movement, Perception, Patrol, Attack, Stagger), `Hitbox` (damage, knockback), `AllyFighter` (Movement, Weapon, Support) and `Director` (Stress, Phases, Spawning, Crescendo, Safe room).
 - To add a third feel, create another `MovementProfile` resource and extend `Player._unhandled_input` to cycle through it.
 
 ## Known limitations
@@ -105,6 +152,7 @@ docs/screenshot.png      Screenshot used in this README
 - Step-up is a simple approach: the body lifts over a low ledge and the floor snap settles it, so you may see a small bob on stairs.
 - There are no animations, sound or gamepad bindings. The player is a capsule with a red box that shows which way it faces.
 - Only keyboard and mouse input is defined.
+- Battlefield: there is no finale set piece, no safe-room door, and enemies can follow the survivor into the safe room. Enemies pass through each other (no crowd avoidance). Allies cannot be revived by the survivor; they get up on their own. Placeholder visuals and no animation or sound.
 
 ## License
 
