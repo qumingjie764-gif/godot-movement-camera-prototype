@@ -3,12 +3,13 @@ extends SceneTree
 ##   --scenario=sprint|walk|hold   --seed=N   [--duration=S]   [--nododge]   [--smartdodge]
 ##   [--gateroute] [--via=x,z] [--replan] [--trace[=N]] [--set=Node:prop=value] [--eset=prop=value]
 ##   [--profile=novice|casual|competent|skilled]  human-like timing (see tests/bot_profiles.gd)
-##   [--profile-stage=1..5]  only enable profile features up to this stage (default 5):
+##   [--profile-stage=1..6]  only enable profile features up to this stage (default 5; stage 6 is opt-in):
 ##       1 reaction delay (bot dodge, ally first shot)
 ##       2 + hesitation at gates and corners, cautious mood after a teammate goes down
 ##       3 + ally revive delay by distance/busyness, straying and regrouping, skilled abandonment
 ##       4 + hearing off-screen threats and check-behind glances (awareness differs by profile)
 ##       5 + ally callouts: an ally targeting a threat the bot has not seen may call it out
+##       6 + spacing discipline: allies follow closer and the bot waits for them (tighter for skilled)
 ##   [--botseed=N]  seed of the profile RNG (default derived from --seed)
 ## With no --profile the bot behaves exactly as before: the profile code draws no random numbers
 ## and changes no node property.
@@ -117,6 +118,11 @@ var glance_spots := 0
 var callout_rolled := {}
 var callout_at := {} # enemy -> time the callout lands (counts as the bot seeing it)
 var callouts := 0
+var keep_close := 0.0
+var keep_wait_left := 0.0
+var keep_cooldown := 0.0
+var keep_waits := 0
+var keep_wait_time := 0.0
 
 
 func _arg(name: String, default: String) -> String:
@@ -369,6 +375,8 @@ func _run() -> void:
 		"glances": glances,
 		"glance_spots": glance_spots,
 		"callouts": callouts,
+		"keep_waits": keep_waits,
+		"keep_wait_time": keep_wait_time,
 		"abandons": abandons,
 		"bled_out": bled_out,
 		"ended_downed": survivor.is_downed(),
@@ -502,6 +510,10 @@ func _setup_profile() -> void:
 	if stage >= 2:
 		survivor.downed.connect(_start_caution)
 		hesitate_p = BotProfiles.draw(bot_rng, prof["hesitate_chance"])
+	if stage >= 6:
+		keep_close = BotProfiles.draw(bot_rng, prof["keep_close"])
+		for a in allies:
+			(a as AllyFighter).follow_distance = BotProfiles.draw(bot_rng, prof["ally_spacing"])
 	if stage >= 4:
 		hear_radius = BotProfiles.draw(bot_rng, prof["hear_radius"])
 		hear_chance = BotProfiles.draw(bot_rng, prof["hear_chance"])
@@ -567,6 +579,15 @@ func _on_ally_down() -> void:
 		if (a as AllyFighter).state != AllyFighter.State.DOWNED and not (a as AllyFighter).health.is_dead():
 			return
 	_start_caution()
+
+
+func _nearest_standing_ally() -> float:
+	var best := INF
+	for a in field.get_node("Allies").get_children():
+		var ally := a as AllyFighter
+		if ally.state != AllyFighter.State.DOWNED:
+			best = minf(best, ally.global_position.distance_to(survivor.global_position))
+	return best
 
 
 func _ally_targets(e: Enemy) -> bool:
@@ -637,6 +658,22 @@ func _profile_holds() -> bool:
 				hesitations += 1
 				hesitate_left = BotProfiles.draw(bot_rng, prof["hesitate_time"])
 				return true
+	# Spacing discipline: wait (at most KEEP_CLOSE_WAIT s at a time) for a standing ally to close in.
+	if stage >= 6 and not skilled_push:
+		keep_cooldown = maxf(0.0, keep_cooldown - dt)
+		if keep_wait_left > 0.0:
+			keep_wait_left -= dt
+			keep_wait_time += dt
+			if _nearest_standing_ally() <= keep_close * 0.6:
+				keep_wait_left = 0.0
+			if keep_wait_left <= 0.0:
+				keep_cooldown = 2.0
+			else:
+				return true
+		elif keep_cooldown <= 0.0 and _nearest_standing_ally() > keep_close:
+			keep_waits += 1
+			keep_wait_left = BotProfiles.KEEP_CLOSE_WAIT
+			return true
 	# Cautious: advance in short bursts and keep the team close.
 	if caution_left > 0.0 and not skilled_push:
 		if stage >= 3:

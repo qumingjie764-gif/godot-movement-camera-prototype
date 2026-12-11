@@ -26,6 +26,8 @@ const PROFILES := {
 		"glance_rate": [0.01, 0.03],  # inferred: check-behind glances per second
 		"callout_chance": [0.1, 0.2], # inferred: chance an ally calls out a threat it targets that the bot has not seen
 		"callout_delay": [2.0, 4.0],  # inferred: s from the ally targeting it to the callout
+		"ally_spacing": [5.0, 7.0],    # inferred: m, allies follow this close (scene default 3.5)
+		"keep_close": [13.0, 16.0],     # inferred: m, the bot waits (up to 3 s) when no standing ally is this close
 		"abandon_near_goal": false,
 	},
 	"casual": {
@@ -44,6 +46,8 @@ const PROFILES := {
 		"glance_rate": [0.03, 0.06],  # inferred: check-behind glances per second
 		"callout_chance": [0.3, 0.5], # inferred: chance an ally calls out a threat it targets that the bot has not seen
 		"callout_delay": [1.5, 3.0],  # inferred: s from the ally targeting it to the callout
+		"ally_spacing": [4.0, 6.0],    # inferred: m, allies follow this close (scene default 3.5)
+		"keep_close": [10.0, 13.0],     # inferred: m, the bot waits (up to 3 s) when no standing ally is this close
 		"abandon_near_goal": false,
 	},
 	"competent": {
@@ -62,6 +66,8 @@ const PROFILES := {
 		"glance_rate": [0.08, 0.12],  # inferred: check-behind glances per second
 		"callout_chance": [0.6, 0.75], # inferred: chance an ally calls out a threat it targets that the bot has not seen
 		"callout_delay": [1.0, 2.0],  # inferred: s from the ally targeting it to the callout
+		"ally_spacing": [3.0, 4.0],    # inferred: m, allies follow this close (scene default 3.5)
+		"keep_close": [7.0, 10.0],     # inferred: m, the bot waits (up to 3 s) when no standing ally is this close
 		"abandon_near_goal": false,
 	},
 	"skilled": {
@@ -80,6 +86,8 @@ const PROFILES := {
 		"glance_rate": [0.15, 0.25],  # inferred: check-behind glances per second
 		"callout_chance": [0.85, 0.95], # inferred: chance an ally calls out a threat it targets that the bot has not seen
 		"callout_delay": [0.5, 1.0],  # about 1 s seen in a skilled recording; range inferred: s from the ally targeting it to the callout
+		"ally_spacing": [2.0, 3.0],    # inferred: m, allies follow this close (scene default 3.5)
+		"keep_close": [5.0, 7.0],     # inferred: m, the bot waits (up to 3 s) when no standing ally is this close
 		"abandon_near_goal": true,
 	},
 }
@@ -100,6 +108,10 @@ static func lookup(profile_name: String) -> Dictionary:
 const GLANCE_TIME := 0.6
 ## How far a glance can spot a threat (m).
 const GLANCE_RANGE := 20.0
+
+
+## Longest single wait for the team to close up under keep_close (s).
+const KEEP_CLOSE_WAIT := 3.0
 
 
 ## Uniform draw inside a [min, max] range.

@@ -4,7 +4,7 @@ extends SceneTree
 
 const BotProfiles := preload("res://tests/bot_profiles.gd")
 const RANGE_KEYS := ["reaction", "hesitate_chance", "hesitate_time", "caution_time", "revive_near",
-		"revive_busy", "stray_chance", "stray_dist", "regroup_time", "hear_radius", "hear_chance", "hear_delay", "glance_rate", "callout_chance", "callout_delay"]
+		"revive_busy", "stray_chance", "stray_dist", "regroup_time", "hear_radius", "hear_chance", "hear_delay", "glance_rate", "callout_chance", "callout_delay", "ally_spacing", "keep_close"]
 
 var _failures := 0
 
@@ -45,6 +45,8 @@ func _run() -> void:
 					"%s %s is above %s" % [BotProfiles.NAMES[i + 1], key, BotProfiles.NAMES[i]])
 		_check(float(hi["hear_delay"][1]) < float(lo["hear_delay"][1]),
 				"%s hears faster than %s" % [BotProfiles.NAMES[i + 1], BotProfiles.NAMES[i]])
+		_check(float(hi["ally_spacing"][1]) < float(lo["ally_spacing"][1]) and float(hi["keep_close"][1]) < float(lo["keep_close"][1]),
+				"%s keeps tighter spacing than %s" % [BotProfiles.NAMES[i + 1], BotProfiles.NAMES[i]])
 		_check(float(hi["callout_delay"][1]) < float(lo["callout_delay"][1]),
 				"%s team calls out faster than %s" % [BotProfiles.NAMES[i + 1], BotProfiles.NAMES[i]])
 	_check(float(BotProfiles.lookup("skilled")["hear_chance"][1]) <= 1.0 and float(BotProfiles.lookup("skilled")["callout_chance"][1]) <= 1.0,
