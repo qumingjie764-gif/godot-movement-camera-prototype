@@ -110,6 +110,27 @@ How the pieces work:
 
 Physics layers (also named in *Project Settings > Layer Names > 3D Physics*): 1 world, 2 player, 3 enemy, 4 ally, 5 player hurtbox, 6 enemy hurtbox, 7 ally hurtbox, 8 trigger. `scripts/combat/layers.gd` has the same values as constants.
 
+### Playthrough bot and human-like profiles
+
+`tests/playthrough.gd` drives the survivor through the battlefield headless and prints one `RESULT` JSON line (hits, downs, `wipe`, `safe_time`, gate and profile metrics):
+
+```
+godot --headless --path . --fixed-fps 60 --script res://tests/playthrough.gd -- --scenario=walk --seed=1 --gateroute
+```
+
+Flags: `--scenario=sprint|walk|hold`, `--seed=N`, `--duration=S`, `--nododge`, `--smartdodge`, `--gateroute`, `--via=x,z`, `--replan`, `--trace[=N]`, `--set=Node:prop=value`, `--eset=prop=value`, and:
+
+- `--profile=novice|casual|competent|skilled` makes the bot and the allies play more like people of that skill (ranges in `tests/bot_profiles.gd`; many are inferred starting values):
+  1. a reaction delay (about 1-3 s) after a threat is first seen (on screen with a clear line, or within 3 m) before the bot dodges it, and before an ally's first shot at a new target;
+  2. hesitation before gate openings and sharp corners, and a cautious mood after the bot goes down or both allies are down at once (no sprinting, stop-and-go advance, more hesitation);
+  3. allies wait before starting a revive (longer when far away or fighting), the bot sometimes strays off the line once per route section, waits for the team to close up while cautious, and the skilled bot pushes on to the goal instead of waiting (abandonment).
+- `--profile-stage=1..6` enables only the features up to that stage (default 5). Stage 6 is opt-in spacing discipline: allies follow closer and the bot waits up to 3 s for a standing ally, tighter for higher skill. In 2x45 runs it made the profiles more alike, so it is off by default. Stage 5 adds ally callouts: when an ally targets a threat the bot has not seen, it calls it out with a per-profile chance after a per-profile delay, and the bot then counts it as seen. Stage 4 adds awareness: off-screen threats inside a per-profile hearing radius are noticed with a per-profile chance and an extra delay, and check-behind glances (rare for novice, frequent for skilled) spot nearby threats in the open.
+- `--botseed=N` seeds the profile RNG (default derived from `--seed`).
+
+Without `--profile` the bot is unchanged: the profile code draws no random numbers and sets no node property, and the new `AllyFighter` timing exports (`reaction_delay`, `revive_delay_near`, `revive_delay_busy`) default to zero. The harness is not deterministic (physics timing), so compare arms over at least 2x45 runs and treat about 5 downs per 45 runs as noise.
+
+`tests/profile_test.gd` and `tests/check_playthrough.sh` check the profiles and that a run without a profile reports no profile activity; CI runs both.
+
 ## Project layout
 
 ```

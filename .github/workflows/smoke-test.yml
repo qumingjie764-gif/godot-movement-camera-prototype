@@ -45,3 +45,16 @@ jobs:
             exit 1
           fi
           grep -q '^ALL CHECKS PASSED' smoke.log
+
+      - name: Run bot profile checks
+        run: |
+          set -euo pipefail
+          godot --headless --path . --script res://tests/profile_test.gd 2>&1 | tee profile.log
+          if grep -E '^(SCRIPT ERROR|ERROR):' profile.log; then
+            echo "::error::Godot reported script errors during the profile test"
+            exit 1
+          fi
+          grep -q '^ALL CHECKS PASSED' profile.log
+
+      - name: Run short playthrough checks (no profile unchanged, each profile runs)
+        run: tests/check_playthrough.sh godot
