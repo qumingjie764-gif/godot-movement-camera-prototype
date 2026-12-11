@@ -49,6 +49,18 @@ const MODEL_FORWARD: Vector3 = Vector3.FORWARD
 ## Fraction of max health it gets back up with.
 @export_range(0.05, 1.0, 0.05) var recover_health_fraction: float = 0.5
 
+@export_group("Human-like timing")
+## Seconds (min, max) between first targeting an enemy and the first shot at it. (0, 0) = instant.
+@export var reaction_delay: Vector2 = Vector2.ZERO
+## Seconds (min, max) the ally waits after the leader goes down before it starts a revive, when it
+## is near the leader and not fighting. (0, 0) = no wait.
+@export var revive_delay_near: Vector2 = Vector2.ZERO
+## Same, when it is farther than revive_far_distance from the leader or has a target.
+@export var revive_delay_busy: Vector2 = Vector2.ZERO
+@export_range(0.0, 100.0, 0.5) var revive_far_distance: float = 10.0
+## Random source for the delays above; one is made on first use if left empty.
+var rng: RandomNumberGenerator
+
 @onready var health: Health = $Health
 @onready var hurtbox: Hurtbox = $Hurtbox
 @onready var _agent: NavigationAgent3D = $NavigationAgent3D
@@ -64,6 +76,11 @@ var _tracer_left: float = 0.0
 var _revive_progress: float = 0.0
 var _down_left: float = 0.0
 var _last_nav_target: Vector3 = Vector3.INF
+var _clock: float = 0.0
+var _ready_at: Dictionary = {} # enemy instance id -> time the first shot is allowed
+var _revive_wait: float = 0.0
+var _revive_wait_near: float = -1.0
+var _revive_wait_busy: float = 0.0
 
 
 func _ready() -> void:
@@ -75,6 +92,8 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_fire_cooldown = maxf(0.0, _fire_cooldown - delta)
+	_clock += delta
+	_tick_revive_wait(delta)
 	_tracer_left -= delta
 	if _tracer_left <= 0.0:
 		_tracer.visible = false
@@ -129,7 +148,7 @@ func _update_follow(delta: float) -> void:
 	if leader == null:
 		_brake(delta)
 		return
-	if leader.is_downed() and not _enemy_near(leader.global_position, revive_safe_radius):
+	if leader.is_downed() and _revive_wait_done() and not _enemy_near(leader.global_position, revive_safe_radius):
 		_revive_progress = 0.0
 		_set_state(State.REVIVE)
 		return
@@ -144,7 +163,7 @@ func _update_weapon() -> void:
 	if current_target == null:
 		return
 	_face_instant(current_target.global_position - global_position)
-	if _fire_cooldown <= 0.0:
+	if _fire_cooldown <= 0.0 and _target_ready(current_target):
 		shoot_at(current_target)
 
 
@@ -166,6 +185,41 @@ func _update_revive(delta: float) -> void:
 		leader.revive()
 		_revive_progress = 0.0
 		_set_state(State.FOLLOW)
+
+
+func _draw(range_value: Vector2) -> float:
+	if rng == null:
+		rng = RandomNumberGenerator.new()
+	return rng.randf_range(range_value.x, range_value.y)
+
+
+## False until the reaction delay for a newly targeted enemy has passed.
+func _target_ready(enemy: Enemy) -> bool:
+	if reaction_delay.y <= 0.0:
+		return true
+	var id := enemy.get_instance_id()
+	if not _ready_at.has(id):
+		_ready_at[id] = _clock + _draw(reaction_delay)
+	return _clock >= float(_ready_at[id])
+
+
+func _tick_revive_wait(delta: float) -> void:
+	if leader == null or not leader.is_downed():
+		_revive_wait = 0.0
+		_revive_wait_near = -1.0
+		return
+	if _revive_wait_near < 0.0:
+		_revive_wait_near = _draw(revive_delay_near) if revive_delay_near.y > 0.0 else 0.0
+		_revive_wait_busy = _draw(revive_delay_busy) if revive_delay_busy.y > 0.0 else 0.0
+	_revive_wait += delta
+
+
+## True once the ally has waited long enough to start a revive (always true with no delays set).
+func _revive_wait_done() -> bool:
+	if revive_delay_near.y <= 0.0 and revive_delay_busy.y <= 0.0:
+		return true
+	var busy := current_target != null or _flat_distance(leader.global_position) > revive_far_distance
+	return _revive_wait >= (_revive_wait_busy if busy else _revive_wait_near)
 
 
 func _pick_target() -> Enemy:
