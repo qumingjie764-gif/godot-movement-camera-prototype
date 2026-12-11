@@ -20,6 +20,10 @@ const PROFILES := {
 		"stray_chance": [0.3, 0.5],      # inferred: chance per route section to wander off the line
 		"stray_dist": [3.0, 10.0],       # m
 		"regroup_time": [10.0, 20.0],    # s, longest wait for the team to close up
+		"hear_radius": [4.0, 6.0],    # inferred: m, an off-screen threat this close can be heard
+		"hear_chance": [0.3, 0.5],    # inferred: chance a threat inside hear_radius is noticed
+		"hear_delay": [1.0, 2.0],     # inferred: s added to the reaction delay for a heard threat
+		"glance_rate": [0.01, 0.03],  # inferred: check-behind glances per second
 		"abandon_near_goal": false,
 	},
 	"casual": {
@@ -32,6 +36,10 @@ const PROFILES := {
 		"stray_chance": [0.25, 0.4],     # inferred
 		"stray_dist": [5.0, 15.0],
 		"regroup_time": [5.0, 30.0],
+		"hear_radius": [6.0, 8.0],    # inferred: m, an off-screen threat this close can be heard
+		"hear_chance": [0.5, 0.7],    # inferred: chance a threat inside hear_radius is noticed
+		"hear_delay": [0.5, 1.5],     # inferred: s added to the reaction delay for a heard threat
+		"glance_rate": [0.03, 0.06],  # inferred: check-behind glances per second
 		"abandon_near_goal": false,
 	},
 	"competent": {
@@ -44,6 +52,10 @@ const PROFILES := {
 		"stray_chance": [0.1, 0.2],      # inferred
 		"stray_dist": [3.0, 15.0],
 		"regroup_time": [5.0, 10.0],
+		"hear_radius": [8.0, 11.0],    # inferred: m, an off-screen threat this close can be heard
+		"hear_chance": [0.7, 0.85],    # inferred: chance a threat inside hear_radius is noticed
+		"hear_delay": [0.3, 1.0],     # inferred: s added to the reaction delay for a heard threat
+		"glance_rate": [0.08, 0.12],  # inferred: check-behind glances per second
 		"abandon_near_goal": false,
 	},
 	"skilled": {
@@ -56,6 +68,10 @@ const PROFILES := {
 		"stray_chance": [0.0, 0.1],
 		"stray_dist": [5.0, 15.0],
 		"regroup_time": [2.0, 5.0],      # inferred
+		"hear_radius": [10.0, 14.0],    # inferred: m, an off-screen threat this close can be heard
+		"hear_chance": [0.85, 1.0],    # inferred: chance a threat inside hear_radius is noticed
+		"hear_delay": [0.0, 0.5],     # inferred: s added to the reaction delay for a heard threat
+		"glance_rate": [0.15, 0.25],  # inferred: check-behind glances per second
 		"abandon_near_goal": true,
 	},
 }
@@ -70,6 +86,12 @@ static func lookup(profile_name: String) -> Dictionary:
 		push_error("unknown --profile '%s' (expected one of %s)" % [profile_name, NAMES])
 		return {}
 	return PROFILES[profile_name]
+
+
+## Seconds a check-behind glance lasts.
+const GLANCE_TIME := 0.6
+## How far a glance can spot a threat (m).
+const GLANCE_RANGE := 20.0
 
 
 ## Uniform draw inside a [min, max] range.

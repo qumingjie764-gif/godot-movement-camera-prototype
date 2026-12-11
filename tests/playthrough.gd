@@ -3,10 +3,11 @@ extends SceneTree
 ##   --scenario=sprint|walk|hold   --seed=N   [--duration=S]   [--nododge]   [--smartdodge]
 ##   [--gateroute] [--via=x,z] [--replan] [--trace[=N]] [--set=Node:prop=value] [--eset=prop=value]
 ##   [--profile=novice|casual|competent|skilled]  human-like timing (see tests/bot_profiles.gd)
-##   [--profile-stage=1|2|3]  only enable profile features up to this stage (default 3):
+##   [--profile-stage=1..4]  only enable profile features up to this stage (default 4):
 ##       1 reaction delay (bot dodge, ally first shot)
 ##       2 + hesitation at gates and corners, cautious mood after a teammate goes down
 ##       3 + ally revive delay by distance/busyness, straying and regrouping, skilled abandonment
+##       4 + hearing off-screen threats and check-behind glances (awareness differs by profile)
 ##   [--botseed=N]  seed of the profile RNG (default derived from --seed)
 ## With no --profile the bot behaves exactly as before: the profile code draws no random numbers
 ## and changes no node property.
@@ -81,7 +82,7 @@ var trace_every := 30
 # Human-like profile
 var profile_name := ""
 var prof := {}
-var stage := 3
+var stage := 4
 var bot_rng: RandomNumberGenerator
 var aware_at := {} # enemy -> time the bot may react to it
 var reaction_delays := 0
@@ -104,6 +105,14 @@ var stray_target := Vector3.INF
 var stray_section := -1
 var bled_out := 0
 var pulse_t := 0.0
+var hear_radius := 0.0
+var hear_chance := 0.0
+var glance_rate := 0.0
+var glance_left := 0.0
+var hear_rolled := {}
+var heard := 0
+var glances := 0
+var glance_spots := 0
 
 
 func _arg(name: String, default: String) -> String:
@@ -136,7 +145,7 @@ func _initialize() -> void:
 	if profile_name != "" and prof.is_empty() and profile_name != "none":
 		quit(2)
 		return
-	stage = int(_arg("profile-stage", "3"))
+	stage = int(_arg("profile-stage", "4"))
 	if not prof.is_empty():
 		bot_rng = RandomNumberGenerator.new()
 		bot_rng.seed = int(_arg("botseed", str(hash([seed_value, profile_name]))))
@@ -352,6 +361,9 @@ func _run() -> void:
 		"regroup_waits": regroup_waits,
 		"regroup_time": regroup_time,
 		"strays": strays,
+		"heard": heard,
+		"glances": glances,
+		"glance_spots": glance_spots,
 		"abandons": abandons,
 		"bled_out": bled_out,
 		"ended_downed": survivor.is_downed(),
@@ -485,6 +497,10 @@ func _setup_profile() -> void:
 	if stage >= 2:
 		survivor.downed.connect(_start_caution)
 		hesitate_p = BotProfiles.draw(bot_rng, prof["hesitate_chance"])
+	if stage >= 4:
+		hear_radius = BotProfiles.draw(bot_rng, prof["hear_radius"])
+		hear_chance = BotProfiles.draw(bot_rng, prof["hear_chance"])
+		glance_rate = BotProfiles.draw(bot_rng, prof["glance_rate"])
 
 
 ## A threat counts as seen when it is on screen with a clear line from the camera, or within 3 m.
@@ -493,6 +509,14 @@ func _update_awareness() -> void:
 	if prof.is_empty():
 		return
 	var cam := root.get_camera_3d()
+	var space := survivor.get_world_3d().direct_space_state
+	var head := survivor.global_position + Vector3.UP * 1.5
+	if stage >= 4:
+		if glance_left > 0.0:
+			glance_left -= 1.0 / 60.0
+		elif bot_rng.randf() < glance_rate / 60.0:
+			glance_left = BotProfiles.GLANCE_TIME
+			glances += 1
 	for n in get_nodes_in_group(Enemy.GROUP):
 		var e := n as Enemy
 		if aware_at.has(e) or e.is_dead():
@@ -500,11 +524,25 @@ func _update_awareness() -> void:
 		var aim := e.get_aim_point()
 		var d := e.global_position.distance_to(survivor.global_position)
 		var seen := d < 3.0
+		var extra := 0.0
 		if not seen and d < 30.0 and cam != null and cam.is_position_in_frustum(aim):
 			var q := PhysicsRayQueryParameters3D.create(cam.global_position, aim, Layers.WORLD)
-			seen = survivor.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+			seen = space.intersect_ray(q).is_empty()
+		if not seen and stage >= 4 and e.state != Enemy.State.AMBUSH:
+			# Check-behind glance: any threat in the open nearby is spotted.
+			if glance_left > 0.0 and d < BotProfiles.GLANCE_RANGE:
+				seen = space.intersect_ray(PhysicsRayQueryParameters3D.create(head, aim, Layers.WORLD)).is_empty()
+				if seen:
+					glance_spots += 1
+			# Hearing: one roll per threat when it first comes inside the hearing radius.
+			if not seen and d < hear_radius and not hear_rolled.has(e):
+				hear_rolled[e] = true
+				if bot_rng.randf() < hear_chance:
+					seen = true
+					heard += 1
+					extra = BotProfiles.draw(bot_rng, prof["hear_delay"])
 		if seen:
-			var delay := BotProfiles.draw(bot_rng, prof["reaction"])
+			var delay := BotProfiles.draw(bot_rng, prof["reaction"]) + extra
 			aware_at[e] = t + delay
 			reaction_delays += 1
 			reaction_delay_sum += delay
