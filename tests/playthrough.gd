@@ -481,7 +481,7 @@ func _setup_profile() -> void:
 			ally.revive_delay_near = Vector2(prof["revive_near"][0], prof["revive_near"][1])
 			ally.revive_delay_busy = Vector2(prof["revive_busy"][0], prof["revive_busy"][1])
 		if stage >= 2:
-			ally.health.died.connect(_start_caution)
+			ally.health.died.connect(_on_ally_down)
 	if stage >= 2:
 		survivor.downed.connect(_start_caution)
 		hesitate_p = BotProfiles.draw(bot_rng, prof["hesitate_chance"])
@@ -508,6 +508,15 @@ func _update_awareness() -> void:
 			aware_at[e] = t + delay
 			reaction_delays += 1
 			reaction_delay_sum += delay
+
+
+## Allies go down often here, so only a near-wipe (both allies down at once) makes the bot cautious;
+## the survivor going down always does.
+func _on_ally_down() -> void:
+	for a in field.get_node("Allies").get_children():
+		if (a as AllyFighter).state != AllyFighter.State.DOWNED and not (a as AllyFighter).health.is_dead():
+			return
+	_start_caution()
 
 
 func _start_caution() -> void:

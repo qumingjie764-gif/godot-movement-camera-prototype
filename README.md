@@ -122,7 +122,7 @@ Flags: `--scenario=sprint|walk|hold`, `--seed=N`, `--duration=S`, `--nododge`, `
 
 - `--profile=novice|casual|competent|skilled` makes the bot and the allies play more like people of that skill (ranges in `tests/bot_profiles.gd`; many are inferred starting values):
   1. a reaction delay (about 1-3 s) after a threat is first seen (on screen with a clear line, or within 3 m) before the bot dodges it, and before an ally's first shot at a new target;
-  2. hesitation before gate openings and sharp corners, and a cautious mood after a teammate goes down (no sprinting, stop-and-go advance, more hesitation);
+  2. hesitation before gate openings and sharp corners, and a cautious mood after the bot goes down or both allies are down at once (no sprinting, stop-and-go advance, more hesitation);
   3. allies wait before starting a revive (longer when far away or fighting), the bot sometimes strays off the line once per route section, waits for the team to close up while cautious, and the skilled bot pushes on to the goal instead of waiting (abandonment).
 - `--profile-stage=1|2|3` enables only the features up to that stage (default 3).
 - `--botseed=N` seeds the profile RNG (default derived from `--seed`).
