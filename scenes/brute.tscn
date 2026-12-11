@@ -1,0 +1,53 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/enemy.tscn" id="1_enemy"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
+radius = 0.9
+height = 3.3
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_hurt"]
+radius = 1.05
+height = 3.6
+
+[sub_resource type="StandardMaterial3D" id="Material_body"]
+albedo_color = Color(0.45, 0.3, 0.25, 1)
+
+[node name="Brute" instance=ExtResource("1_enemy")]
+walk_speed = 1.8
+chase_speed = 4.8
+turn_rate = 3.0
+eye_height = 2.7
+attack_range = 3.8
+windup_time = 1.25
+windup_tracking = 0.4
+strike_time = 0.25
+lunge_speed = 8.0
+recovery_time = 1.4
+poise = 150.0
+stagger_time = 0.8
+
+[node name="Collision" parent="." index="0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 1.65, 0)
+shape = SubResource("CapsuleShape3D_body")
+
+[node name="Health" parent="." index="1"]
+max_health = 300.0
+
+[node name="Shape" parent="Hurtbox" index="0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 1.8, 0)
+shape = SubResource("CapsuleShape3D_hurt")
+
+[node name="NavigationAgent3D" parent="." index="3"]
+height = 3.3
+radius = 0.9
+
+[node name="Visual" parent="." index="4"]
+transform = Transform3D(1.5, 0, 0, 0, 1.5, 0, 0, 0, 1.5, 0, 0, 0)
+
+[node name="Body" parent="Visual" index="0"]
+surface_material_override/0 = SubResource("Material_body")
+
+[node name="Hitbox" parent="Visual" index="4"]
+damage = 35.0
+knockback = 10.0
