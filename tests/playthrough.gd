@@ -3,11 +3,12 @@ extends SceneTree
 ##   --scenario=sprint|walk|hold   --seed=N   [--duration=S]   [--nododge]   [--smartdodge]
 ##   [--gateroute] [--via=x,z] [--replan] [--trace[=N]] [--set=Node:prop=value] [--eset=prop=value]
 ##   [--profile=novice|casual|competent|skilled]  human-like timing (see tests/bot_profiles.gd)
-##   [--profile-stage=1..4]  only enable profile features up to this stage (default 4):
+##   [--profile-stage=1..5]  only enable profile features up to this stage (default 5):
 ##       1 reaction delay (bot dodge, ally first shot)
 ##       2 + hesitation at gates and corners, cautious mood after a teammate goes down
 ##       3 + ally revive delay by distance/busyness, straying and regrouping, skilled abandonment
 ##       4 + hearing off-screen threats and check-behind glances (awareness differs by profile)
+##       5 + ally callouts: an ally targeting a threat the bot has not seen may call it out
 ##   [--botseed=N]  seed of the profile RNG (default derived from --seed)
 ## With no --profile the bot behaves exactly as before: the profile code draws no random numbers
 ## and changes no node property.
@@ -82,7 +83,7 @@ var trace_every := 30
 # Human-like profile
 var profile_name := ""
 var prof := {}
-var stage := 4
+var stage := 5
 var bot_rng: RandomNumberGenerator
 var aware_at := {} # enemy -> time the bot may react to it
 var reaction_delays := 0
@@ -113,6 +114,9 @@ var hear_rolled := {}
 var heard := 0
 var glances := 0
 var glance_spots := 0
+var callout_rolled := {}
+var callout_at := {} # enemy -> time the callout lands (counts as the bot seeing it)
+var callouts := 0
 
 
 func _arg(name: String, default: String) -> String:
@@ -145,7 +149,7 @@ func _initialize() -> void:
 	if profile_name != "" and prof.is_empty() and profile_name != "none":
 		quit(2)
 		return
-	stage = int(_arg("profile-stage", "4"))
+	stage = int(_arg("profile-stage", "5"))
 	if not prof.is_empty():
 		bot_rng = RandomNumberGenerator.new()
 		bot_rng.seed = int(_arg("botseed", str(hash([seed_value, profile_name]))))
@@ -364,6 +368,7 @@ func _run() -> void:
 		"heard": heard,
 		"glances": glances,
 		"glance_spots": glance_spots,
+		"callouts": callouts,
 		"abandons": abandons,
 		"bled_out": bled_out,
 		"ended_downed": survivor.is_downed(),
@@ -525,6 +530,8 @@ func _update_awareness() -> void:
 		var d := e.global_position.distance_to(survivor.global_position)
 		var seen := d < 3.0
 		var extra := 0.0
+		if callout_at.has(e) and t >= float(callout_at[e]):
+			seen = true
 		if not seen and d < 30.0 and cam != null and cam.is_position_in_frustum(aim):
 			var q := PhysicsRayQueryParameters3D.create(cam.global_position, aim, Layers.WORLD)
 			seen = space.intersect_ray(q).is_empty()
@@ -541,6 +548,11 @@ func _update_awareness() -> void:
 					seen = true
 					heard += 1
 					extra = BotProfiles.draw(bot_rng, prof["hear_delay"])
+		if not seen and stage >= 5 and not callout_rolled.has(e) and _ally_targets(e):
+			callout_rolled[e] = true
+			if bot_rng.randf() < BotProfiles.draw(bot_rng, prof["callout_chance"]):
+				callout_at[e] = t + BotProfiles.draw(bot_rng, prof["callout_delay"])
+				callouts += 1
 		if seen:
 			var delay := BotProfiles.draw(bot_rng, prof["reaction"]) + extra
 			aware_at[e] = t + delay
@@ -555,6 +567,14 @@ func _on_ally_down() -> void:
 		if (a as AllyFighter).state != AllyFighter.State.DOWNED and not (a as AllyFighter).health.is_dead():
 			return
 	_start_caution()
+
+
+func _ally_targets(e: Enemy) -> bool:
+	for a in field.get_node("Allies").get_children():
+		var ally := a as AllyFighter
+		if ally.state != AllyFighter.State.DOWNED and ally.current_target == e:
+			return true
+	return false
 
 
 func _start_caution() -> void:

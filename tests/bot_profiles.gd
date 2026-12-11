@@ -24,6 +24,8 @@ const PROFILES := {
 		"hear_chance": [0.3, 0.5],    # inferred: chance a threat inside hear_radius is noticed
 		"hear_delay": [1.0, 2.0],     # inferred: s added to the reaction delay for a heard threat
 		"glance_rate": [0.01, 0.03],  # inferred: check-behind glances per second
+		"callout_chance": [0.1, 0.2], # inferred: chance an ally calls out a threat it targets that the bot has not seen
+		"callout_delay": [2.0, 4.0],  # inferred: s from the ally targeting it to the callout
 		"abandon_near_goal": false,
 	},
 	"casual": {
@@ -40,6 +42,8 @@ const PROFILES := {
 		"hear_chance": [0.5, 0.7],    # inferred: chance a threat inside hear_radius is noticed
 		"hear_delay": [0.5, 1.5],     # inferred: s added to the reaction delay for a heard threat
 		"glance_rate": [0.03, 0.06],  # inferred: check-behind glances per second
+		"callout_chance": [0.3, 0.5], # inferred: chance an ally calls out a threat it targets that the bot has not seen
+		"callout_delay": [1.5, 3.0],  # inferred: s from the ally targeting it to the callout
 		"abandon_near_goal": false,
 	},
 	"competent": {
@@ -56,6 +60,8 @@ const PROFILES := {
 		"hear_chance": [0.7, 0.85],    # inferred: chance a threat inside hear_radius is noticed
 		"hear_delay": [0.3, 1.0],     # inferred: s added to the reaction delay for a heard threat
 		"glance_rate": [0.08, 0.12],  # inferred: check-behind glances per second
+		"callout_chance": [0.6, 0.75], # inferred: chance an ally calls out a threat it targets that the bot has not seen
+		"callout_delay": [1.0, 2.0],  # inferred: s from the ally targeting it to the callout
 		"abandon_near_goal": false,
 	},
 	"skilled": {
@@ -72,6 +78,8 @@ const PROFILES := {
 		"hear_chance": [0.85, 1.0],    # inferred: chance a threat inside hear_radius is noticed
 		"hear_delay": [0.0, 0.5],     # inferred: s added to the reaction delay for a heard threat
 		"glance_rate": [0.15, 0.25],  # inferred: check-behind glances per second
+		"callout_chance": [0.85, 0.95], # inferred: chance an ally calls out a threat it targets that the bot has not seen
+		"callout_delay": [0.5, 1.0],  # about 1 s seen in a skilled recording; range inferred: s from the ally targeting it to the callout
 		"abandon_near_goal": true,
 	},
 }
