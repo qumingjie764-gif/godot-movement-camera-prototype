@@ -1,7 +1,7 @@
 class_name CombatHud
 extends CanvasLayer
 ## Debug HUD for the battlefield: survivor health and state, dodge cooldown,
-## director phase and stress, and how many enemies are alive.
+## director phase and stress, how many enemies are alive, and the state of each ambush gate.
 
 @export var survivor: Survivor
 @export var director: Director
@@ -38,4 +38,20 @@ func build_status_text() -> String:
 				"" if director.active else " [off]"])
 		lines.append("Stress: %.0f / 100" % director.stress)
 		lines.append("Enemies alive: %d" % director.alive_enemy_count())
+	var gate_lines := _gate_lines()
+	if not gate_lines.is_empty():
+		lines.append("Gates:")
+		for line in gate_lines:
+			lines.append("  " + line)
 	return "\n".join(lines)
+
+
+func _gate_lines() -> PackedStringArray:
+	var gates: Array[Gate] = []
+	for node in get_tree().get_nodes_in_group(Gate.GROUP):
+		gates.append(node as Gate)
+	gates.sort_custom(func(a: Gate, b: Gate) -> bool: return a.name.naturalnocasecmp_to(b.name) < 0)
+	var lines: PackedStringArray = []
+	for gate in gates:
+		lines.append(gate.get_status_text())
+	return lines

@@ -81,6 +81,7 @@ The test runs about 45 seconds of simulated gameplay in real time and prints `PA
 - the director goes BUILD_UP -> PEAK -> RELAX -> BUILD_UP, spawns during build-up and not while relaxing
 - the crescendo trigger forces a PEAK and sends a hunting wave; the safe room pauses spawns and heals
 - the debug HUD shows the downed state, director phase and stress
+- ambush gates: dormant enemies load out of the camera's view, nothing attacks before the strike trigger, a strike fires once with full windups, no gates run during RELAX or in the safe room, backtracking unloads, and the same seed picks the same live gates
 
 ## Battlefield slice
 
@@ -92,15 +93,18 @@ The route runs from the start (south) to a safe room (north):
 2. **Main route** with low walls, crates and pillars for cover, and a **short side branch** (green walls) that leaves and rejoins the main route.
 3. **Alarm prop** (red box): touching it sets off a loud noise, which is a **crescendo**. The director forces a PEAK and sends a wave of hunters.
 4. A heavier **Brute** guards the last stretch.
-5. **Safe room** (green, behind a narrow doorway): no spawns while inside, stress drains and health slowly returns.
+5. **Ambush gates**: three wall-and-lintel gates across the route (the last one just before the safe room). Which ones are live this run is decided by the director.
+6. **Safe room** (green, behind a narrow doorway): no spawns while inside, stress drains and health slowly returns.
 
 How the pieces work:
 
 - **Health / Hitbox / Hurtbox** (`scripts/combat/`): `Health` holds hit points and emits `damaged`, `died`, `healed` and `health_changed`. A `Hitbox` (Area3D) damages each overlapping `Hurtbox` once per swing while `active`. A `Hurtbox` forwards the hit to its `Health` and emits `hit_received` so its owner can react. Hitscan weapons call `Hurtbox.take_hit()` directly.
-- **Survivor** (`scripts/survivor.gd`) extends `Player` without changing it: dodge with i-frames and a cooldown, stagger or knockdown when hit, a short grace period after a hit, a downed state with a slow crawl and a bleed-out timer, and loud footstep noise while sprinting (26 m by default; walking is silent).
-- **Enemy** (`scripts/ai/enemy.gd`): IDLE / PATROL, INVESTIGATE (noises), CHASE, WINDUP -> STRIKE -> RECOVER, STAGGER, DEAD, on a `NavigationAgent3D`. During the windup an orange orb grows over its head and the strike area lights up red on the ground. It stops turning halfway through, so a sideways dodge works. The **Brute** (`scenes/brute.tscn`) is the same script with bigger, slower values.
+- **Survivor** (`scripts/survivor.gd`) extends `Player` without changing it: dodge with i-frames and a cooldown, stagger or knockdown when hit, a short grace period after a hit, a downed state with a slow crawl and a bleed-out timer, and loud footstep noise while sprinting (14 m by default, rebalanced from 26 m; walking is silent).
+- **Enemy** (`scripts/ai/enemy.gd`): chases at `chase_speed` (6.0), or 0.8x of that (`sprint_chase_factor`) while the target is sprinting, so a sprinter can hold distance but a walker is caught. IDLE / PATROL, INVESTIGATE (noises), CHASE, WINDUP -> STRIKE -> RECOVER, STAGGER, DEAD, on a `NavigationAgent3D`. During the windup an orange orb grows over its head and the strike area lights up red on the ground. It stops turning halfway through, so a sideways dodge works. The **Brute** (`scenes/brute.tscn`) is the same script with bigger, slower values.
 - **AllyFighter** (`scripts/ai/ally_fighter.gd`): follows the survivor, shoots the closest visible enemy (hitscan, with a tracer), revives the downed survivor when no enemy is close, and gets back up a while after being downed.
-- **Director** (`scripts/ai/director.gd`): BUILD_UP -> PEAK -> RELAX, plus SAFE. Stress rises with damage taken and with enemies chasing nearby, and falls otherwise. Spawns come from `SpawnPoints` markers inside a distance window that the camera cannot see. Any noise at least `crescendo_loudness` wide starts a crescendo. During BUILD_UP every sprint footstep also pulls the next spawn closer by `noise_spawn_pull` seconds, so sprinting brings the threat sooner while walking does not.
+- **Director** (`scripts/ai/director.gd`): BUILD_UP -> PEAK -> RELAX, plus SAFE. Stress rises with damage taken and with enemies chasing nearby, and falls otherwise. Spawns come from `SpawnPoints` markers inside a distance window that the camera cannot see. Any noise at least `crescendo_loudness` wide starts a crescendo. During BUILD_UP every sprint footstep also pulls the next spawn closer by `noise_spawn_pull` seconds, so sprinting brings the threat sooner while walking does not (0.3 s by default).
+- **Gate** (`scripts/battlefield/gate.gd`): a gate across the route with two exported trigger distances. When the survivor is on the approach side and within `load_distance` (about 30 m), the gate fills its hidden `Closets` markers with dormant enemies (`Enemy.AMBUSH`: crouched, ignoring noise and sight, growling every few seconds as a hint). A closet is used only if it is at least `min_load_distance` away and `SightCheck` finds it hidden from the camera at three heights, so the gate keeps retrying until one is. At `strike_distance` (about 6 m) the enemies spring: after a short `spring_delay` they chase and attack through the normal windups, so there is no unavoidable hit. If the survivor backs off beyond `unload_distance` the dormant enemies are removed and the gate resets. A gate that has fired is done. Shooting a dormant enemy wakes it.
+- **Gate planning**: at the start of a run the director draws which gates are live (`min_live_gates`..`max_live_gates`, 2 to 3 of the 3 gates by default) and how many enemies each sends (`gate_min_enemies`..`gate_max_enemies`) from a seeded RNG (`gate_seed`, 0 = a new random seed each run, so replays differ). The same seed gives the same plan. At load time the count is scaled down with stress (`gate_stress_scale`) and capped by `max_alive`, and nothing loads or strikes during RELAX or in a safe room. The debug HUD lists each gate's state.
 - **NoiseBus** (`scripts/combat/noise_bus.gd`): `NoiseBus.emit(tree, origin, radius, source)` tells every listener in range. Enemies investigate; the director listens for crescendos.
 - The navmesh is baked from the level's static colliders when the scene starts (`scripts/battlefield/battlefield.gd`).
 
@@ -130,7 +134,7 @@ scripts/
   survivor.gd            Player + dodge, hit reactions, downed state
   combat/                Health, Hitbox, Hurtbox, HitData, NoiseBus, Layers
   ai/                    Enemy, AllyFighter, Director
-  battlefield/           Battlefield (navmesh bake), CrescendoTrigger, SafeRoom, CombatHud
+  battlefield/           Battlefield (navmesh bake), CrescendoTrigger, SafeRoom, CombatHud, Gate, SightCheck
 resources/
   heavy_profile.tres     "Heavy" parameters
   light_profile.tres     "Light" parameters
@@ -144,7 +148,7 @@ docs/screenshot.png      Screenshot used in this README
 - Select `resources/heavy_profile.tres` or `resources/light_profile.tres` in the FileSystem dock and edit the values in the Inspector. Changes apply the next time you run the project.
 - `Player` exports `gravity`, `max_step_height` and `kill_height`.
 - `CameraRig` exports mouse sensitivity, pitch limits, zoom range and step, and follow smoothing.
-- Combat tuning is exported with ranges, grouped in the Inspector: `Survivor` (Evade, Hit reactions, Downed, Noise), `Enemy` (Movement, Perception, Patrol, Attack, Stagger), `Hitbox` (damage, knockback), `AllyFighter` (Movement, Weapon, Support) and `Director` (Stress, Phases, Spawning, Crescendo, Noise, Safe room).
+- Combat tuning is exported with ranges, grouped in the Inspector: `Survivor` (Evade, Hit reactions, Downed, Noise), `Enemy` (Movement, Perception, Patrol, Attack, Stagger), `Hitbox` (damage, knockback), `AllyFighter` (Movement, Weapon, Support) and `Director` (Stress, Phases, Spawning, Crescendo, Noise, Safe room, Gates), `Gate` (distances, closets, enemy count) and the `Enemy` Ambush group.
 - To add a third feel, create another `MovementProfile` resource and extend `Player._unhandled_input` to cycle through it.
 
 ## Known limitations

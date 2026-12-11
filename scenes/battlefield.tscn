@@ -11,6 +11,7 @@
 [ext_resource type="Script" path="res://scripts/battlefield/crescendo_trigger.gd" id="9_crescendo"]
 [ext_resource type="Script" path="res://scripts/battlefield/safe_room.gd" id="10_safe"]
 [ext_resource type="PackedScene" path="res://scenes/combat_hud.tscn" id="11_hud"]
+[ext_resource type="Script" path="res://scripts/battlefield/gate.gd" id="12_gate"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_top_color = Color(0.3, 0.42, 0.62, 1)
@@ -68,6 +69,11 @@ shader = ExtResource("1_grid")
 shader_parameter/base_color = Color(0.8, 0.25, 0.25, 1)
 shader_parameter/line_color = Color(0.36, 0.1125, 0.1125, 1)
 
+[sub_resource type="ShaderMaterial" id="Mat_gate"]
+shader = ExtResource("1_grid")
+shader_parameter/base_color = Color(0.8, 0.72, 0.3, 1)
+shader_parameter/line_color = Color(0.36, 0.324, 0.135, 1)
+
 [sub_resource type="BoxShape3D" id="BoxShape3D_0"]
 size = Vector3(18, 1, 147)
 
@@ -123,63 +129,75 @@ size = Vector3(14, 4, 1)
 size = Vector3(14, 4, 1)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_18"]
-size = Vector3(6.75, 4, 1)
+size = Vector3(5, 4, 1)
 
 [sub_resource type="BoxMesh" id="BoxMesh_19"]
-size = Vector3(6.75, 4, 1)
+size = Vector3(5, 4, 1)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_20"]
-size = Vector3(2.5, 1.4, 1)
+size = Vector3(6, 1, 1)
 
 [sub_resource type="BoxMesh" id="BoxMesh_21"]
-size = Vector3(2.5, 1.4, 1)
+size = Vector3(6, 1, 1)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_22"]
-size = Vector3(3, 1.2, 0.6)
+size = Vector3(6.75, 4, 1)
 
 [sub_resource type="BoxMesh" id="BoxMesh_23"]
-size = Vector3(3, 1.2, 0.6)
+size = Vector3(6.75, 4, 1)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_24"]
-size = Vector3(2, 2.5, 2)
+size = Vector3(2.5, 1.4, 1)
 
 [sub_resource type="BoxMesh" id="BoxMesh_25"]
-size = Vector3(2, 2.5, 2)
+size = Vector3(2.5, 1.4, 1)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_26"]
-size = Vector3(4, 1.2, 0.6)
+size = Vector3(3, 1.2, 0.6)
 
 [sub_resource type="BoxMesh" id="BoxMesh_27"]
-size = Vector3(4, 1.2, 0.6)
+size = Vector3(3, 1.2, 0.6)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_28"]
-size = Vector3(1.5, 4, 1.5)
+size = Vector3(2, 2.5, 2)
 
 [sub_resource type="BoxMesh" id="BoxMesh_29"]
-size = Vector3(1.5, 4, 1.5)
+size = Vector3(2, 2.5, 2)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_30"]
-size = Vector3(5, 1.2, 0.6)
+size = Vector3(4, 1.2, 0.6)
 
 [sub_resource type="BoxMesh" id="BoxMesh_31"]
-size = Vector3(5, 1.2, 0.6)
+size = Vector3(4, 1.2, 0.6)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_32"]
-size = Vector3(2, 1.5, 4.2)
+size = Vector3(1.5, 4, 1.5)
 
 [sub_resource type="BoxMesh" id="BoxMesh_33"]
-size = Vector3(2, 1.5, 4.2)
+size = Vector3(1.5, 4, 1.5)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_34"]
-size = Vector3(1.8, 0.8, 2.2)
+size = Vector3(5, 1.2, 0.6)
 
 [sub_resource type="BoxMesh" id="BoxMesh_35"]
-size = Vector3(1.8, 0.8, 2.2)
+size = Vector3(5, 1.2, 0.6)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_36"]
+size = Vector3(2, 1.5, 4.2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_37"]
+size = Vector3(2, 1.5, 4.2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_38"]
+size = Vector3(1.8, 0.8, 2.2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_39"]
+size = Vector3(1.8, 0.8, 2.2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_40"]
 size = Vector3(4, 3, 6.2)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_37"]
+[sub_resource type="BoxShape3D" id="BoxShape3D_41"]
 size = Vector3(16, 3, 14.5)
 
 [node name="Battlefield" type="Node3D" node_paths=PackedStringArray("navigation_region")]
@@ -332,16 +350,124 @@ shape = SubResource("BoxShape3D_16")
 mesh = SubResource("BoxMesh_17")
 surface_material_override/0 = SubResource("Mat_branch")
 
+[node name="Gate1WallL" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, -5.5, 2, -44.5)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/Gate1WallL"]
+shape = SubResource("BoxShape3D_18")
+
+[node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/Gate1WallL"]
+mesh = SubResource("BoxMesh_19")
+surface_material_override/0 = SubResource("Mat_gate")
+
+[node name="Gate1WallR" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 5.5, 2, -44.5)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/Gate1WallR"]
+shape = SubResource("BoxShape3D_18")
+
+[node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/Gate1WallR"]
+mesh = SubResource("BoxMesh_19")
+surface_material_override/0 = SubResource("Mat_gate")
+
+[node name="Gate1Lintel" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 3.5, -44.5)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/Gate1Lintel"]
+shape = SubResource("BoxShape3D_20")
+
+[node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/Gate1Lintel"]
+mesh = SubResource("BoxMesh_21")
+surface_material_override/0 = SubResource("Mat_gate")
+
+[node name="Gate2WallL" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, -5.5, 2, -72)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/Gate2WallL"]
+shape = SubResource("BoxShape3D_18")
+
+[node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/Gate2WallL"]
+mesh = SubResource("BoxMesh_19")
+surface_material_override/0 = SubResource("Mat_gate")
+
+[node name="Gate2WallR" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 5.5, 2, -72)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/Gate2WallR"]
+shape = SubResource("BoxShape3D_18")
+
+[node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/Gate2WallR"]
+mesh = SubResource("BoxMesh_19")
+surface_material_override/0 = SubResource("Mat_gate")
+
+[node name="Gate2Lintel" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 3.5, -72)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/Gate2Lintel"]
+shape = SubResource("BoxShape3D_20")
+
+[node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/Gate2Lintel"]
+mesh = SubResource("BoxMesh_21")
+surface_material_override/0 = SubResource("Mat_gate")
+
+[node name="Gate3WallL" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, -5.5, 2, -113.5)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/Gate3WallL"]
+shape = SubResource("BoxShape3D_18")
+
+[node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/Gate3WallL"]
+mesh = SubResource("BoxMesh_19")
+surface_material_override/0 = SubResource("Mat_gate")
+
+[node name="Gate3WallR" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 5.5, 2, -113.5)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/Gate3WallR"]
+shape = SubResource("BoxShape3D_18")
+
+[node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/Gate3WallR"]
+mesh = SubResource("BoxMesh_19")
+surface_material_override/0 = SubResource("Mat_gate")
+
+[node name="Gate3Lintel" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 3.5, -113.5)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/Gate3Lintel"]
+shape = SubResource("BoxShape3D_20")
+
+[node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/Gate3Lintel"]
+mesh = SubResource("BoxMesh_21")
+surface_material_override/0 = SubResource("Mat_gate")
+
 [node name="SafeWallLeft" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, -4.625, 2, -118)
 collision_layer = 1
 collision_mask = 0
 
 [node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/SafeWallLeft"]
-shape = SubResource("BoxShape3D_18")
+shape = SubResource("BoxShape3D_22")
 
 [node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/SafeWallLeft"]
-mesh = SubResource("BoxMesh_19")
+mesh = SubResource("BoxMesh_23")
 surface_material_override/0 = SubResource("Mat_safe")
 
 [node name="SafeWallRight" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
@@ -350,10 +476,10 @@ collision_layer = 1
 collision_mask = 0
 
 [node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/SafeWallRight"]
-shape = SubResource("BoxShape3D_18")
+shape = SubResource("BoxShape3D_22")
 
 [node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/SafeWallRight"]
-mesh = SubResource("BoxMesh_19")
+mesh = SubResource("BoxMesh_23")
 surface_material_override/0 = SubResource("Mat_safe")
 
 [node name="SafeLintel" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
@@ -362,10 +488,10 @@ collision_layer = 1
 collision_mask = 0
 
 [node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/SafeLintel"]
-shape = SubResource("BoxShape3D_20")
+shape = SubResource("BoxShape3D_24")
 
 [node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/SafeLintel"]
-mesh = SubResource("BoxMesh_21")
+mesh = SubResource("BoxMesh_25")
 surface_material_override/0 = SubResource("Mat_safe")
 
 [node name="CoverA1" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
@@ -374,10 +500,10 @@ collision_layer = 1
 collision_mask = 0
 
 [node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/CoverA1"]
-shape = SubResource("BoxShape3D_22")
+shape = SubResource("BoxShape3D_26")
 
 [node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/CoverA1"]
-mesh = SubResource("BoxMesh_23")
+mesh = SubResource("BoxMesh_27")
 surface_material_override/0 = SubResource("Mat_cover")
 
 [node name="CoverA2" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
@@ -386,10 +512,10 @@ collision_layer = 1
 collision_mask = 0
 
 [node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/CoverA2"]
-shape = SubResource("BoxShape3D_24")
+shape = SubResource("BoxShape3D_28")
 
 [node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/CoverA2"]
-mesh = SubResource("BoxMesh_25")
+mesh = SubResource("BoxMesh_29")
 surface_material_override/0 = SubResource("Mat_cover")
 
 [node name="CoverA3" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
@@ -398,10 +524,10 @@ collision_layer = 1
 collision_mask = 0
 
 [node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/CoverA3"]
-shape = SubResource("BoxShape3D_24")
+shape = SubResource("BoxShape3D_28")
 
 [node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/CoverA3"]
-mesh = SubResource("BoxMesh_25")
+mesh = SubResource("BoxMesh_29")
 surface_material_override/0 = SubResource("Mat_cover")
 
 [node name="CoverA4" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
@@ -410,10 +536,10 @@ collision_layer = 1
 collision_mask = 0
 
 [node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/CoverA4"]
-shape = SubResource("BoxShape3D_26")
+shape = SubResource("BoxShape3D_30")
 
 [node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/CoverA4"]
-mesh = SubResource("BoxMesh_27")
+mesh = SubResource("BoxMesh_31")
 surface_material_override/0 = SubResource("Mat_cover")
 
 [node name="CoverB1" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
@@ -422,10 +548,10 @@ collision_layer = 1
 collision_mask = 0
 
 [node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/CoverB1"]
-shape = SubResource("BoxShape3D_28")
+shape = SubResource("BoxShape3D_32")
 
 [node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/CoverB1"]
-mesh = SubResource("BoxMesh_29")
+mesh = SubResource("BoxMesh_33")
 surface_material_override/0 = SubResource("Mat_cover")
 
 [node name="CoverB2" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
@@ -434,10 +560,10 @@ collision_layer = 1
 collision_mask = 0
 
 [node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/CoverB2"]
-shape = SubResource("BoxShape3D_28")
+shape = SubResource("BoxShape3D_32")
 
 [node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/CoverB2"]
-mesh = SubResource("BoxMesh_29")
+mesh = SubResource("BoxMesh_33")
 surface_material_override/0 = SubResource("Mat_cover")
 
 [node name="CoverB3" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
@@ -446,10 +572,10 @@ collision_layer = 1
 collision_mask = 0
 
 [node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/CoverB3"]
-shape = SubResource("BoxShape3D_30")
+shape = SubResource("BoxShape3D_34")
 
 [node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/CoverB3"]
-mesh = SubResource("BoxMesh_31")
+mesh = SubResource("BoxMesh_35")
 surface_material_override/0 = SubResource("Mat_cover")
 
 [node name="CoverB4" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
@@ -458,10 +584,10 @@ collision_layer = 1
 collision_mask = 0
 
 [node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/CoverB4"]
-shape = SubResource("BoxShape3D_24")
+shape = SubResource("BoxShape3D_28")
 
 [node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/CoverB4"]
-mesh = SubResource("BoxMesh_25")
+mesh = SubResource("BoxMesh_29")
 surface_material_override/0 = SubResource("Mat_cover")
 
 [node name="BranchCover1" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
@@ -470,10 +596,10 @@ collision_layer = 1
 collision_mask = 0
 
 [node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/BranchCover1"]
-shape = SubResource("BoxShape3D_26")
+shape = SubResource("BoxShape3D_30")
 
 [node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/BranchCover1"]
-mesh = SubResource("BoxMesh_27")
+mesh = SubResource("BoxMesh_31")
 surface_material_override/0 = SubResource("Mat_cover")
 
 [node name="BranchCover2" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
@@ -482,10 +608,10 @@ collision_layer = 1
 collision_mask = 0
 
 [node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/BranchCover2"]
-shape = SubResource("BoxShape3D_24")
+shape = SubResource("BoxShape3D_28")
 
 [node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/BranchCover2"]
-mesh = SubResource("BoxMesh_25")
+mesh = SubResource("BoxMesh_29")
 surface_material_override/0 = SubResource("Mat_cover")
 
 [node name="CoverC1" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
@@ -494,10 +620,10 @@ collision_layer = 1
 collision_mask = 0
 
 [node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/CoverC1"]
-shape = SubResource("BoxShape3D_26")
+shape = SubResource("BoxShape3D_30")
 
 [node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/CoverC1"]
-mesh = SubResource("BoxMesh_27")
+mesh = SubResource("BoxMesh_31")
 surface_material_override/0 = SubResource("Mat_cover")
 
 [node name="CoverC2" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
@@ -506,10 +632,10 @@ collision_layer = 1
 collision_mask = 0
 
 [node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/CoverC2"]
-shape = SubResource("BoxShape3D_24")
+shape = SubResource("BoxShape3D_28")
 
 [node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/CoverC2"]
-mesh = SubResource("BoxMesh_25")
+mesh = SubResource("BoxMesh_29")
 surface_material_override/0 = SubResource("Mat_cover")
 
 [node name="CoverC3" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
@@ -518,10 +644,10 @@ collision_layer = 1
 collision_mask = 0
 
 [node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/CoverC3"]
-shape = SubResource("BoxShape3D_30")
+shape = SubResource("BoxShape3D_34")
 
 [node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/CoverC3"]
-mesh = SubResource("BoxMesh_31")
+mesh = SubResource("BoxMesh_35")
 surface_material_override/0 = SubResource("Mat_cover")
 
 [node name="CoverC4" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
@@ -530,10 +656,10 @@ collision_layer = 1
 collision_mask = 0
 
 [node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/CoverC4"]
-shape = SubResource("BoxShape3D_22")
+shape = SubResource("BoxShape3D_26")
 
 [node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/CoverC4"]
-mesh = SubResource("BoxMesh_23")
+mesh = SubResource("BoxMesh_27")
 surface_material_override/0 = SubResource("Mat_cover")
 
 [node name="AlarmProp" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
@@ -542,10 +668,10 @@ collision_layer = 1
 collision_mask = 0
 
 [node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/AlarmProp"]
-shape = SubResource("BoxShape3D_32")
+shape = SubResource("BoxShape3D_36")
 
 [node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/AlarmProp"]
-mesh = SubResource("BoxMesh_33")
+mesh = SubResource("BoxMesh_37")
 surface_material_override/0 = SubResource("Mat_alarm")
 
 [node name="AlarmPropTop" type="StaticBody3D" parent="NavigationRegion3D/Level" groups=["level"]]
@@ -554,10 +680,10 @@ collision_layer = 1
 collision_mask = 0
 
 [node name="Collision" type="CollisionShape3D" parent="NavigationRegion3D/Level/AlarmPropTop"]
-shape = SubResource("BoxShape3D_34")
+shape = SubResource("BoxShape3D_38")
 
 [node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Level/AlarmPropTop"]
-mesh = SubResource("BoxMesh_35")
+mesh = SubResource("BoxMesh_39")
 surface_material_override/0 = SubResource("Mat_alarm")
 
 [node name="Survivor" parent="." instance=ExtResource("3_survivor")]
@@ -628,11 +754,62 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, -5, 0.1, -84)
 [node name="Spawn11" type="Marker3D" parent="SpawnPoints"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 6, 0.1, -104)
 
-[node name="Director" type="Node" parent="." node_paths=PackedStringArray("survivor", "spawn_points", "enemy_container")]
+[node name="Gates" type="Node3D" parent="."]
+
+[node name="Gate1" type="Node3D" parent="Gates" node_paths=PackedStringArray("survivor", "director", "closets")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 0, -44.5)
+script = ExtResource("12_gate")
+survivor = NodePath("../../Survivor")
+director = NodePath("../../Director")
+closets = NodePath("Closets")
+enemy_scene = ExtResource("5_enemy")
+
+[node name="Closets" type="Node3D" parent="Gates/Gate1"]
+
+[node name="Closet1" type="Marker3D" parent="Gates/Gate1/Closets"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, -0, 0, -1, -6.2, 0.1, -2.3)
+
+[node name="Closet2" type="Marker3D" parent="Gates/Gate1/Closets"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, -0, 0, -1, 6.2, 0.1, -2.3)
+
+[node name="Gate2" type="Node3D" parent="Gates" node_paths=PackedStringArray("survivor", "director", "closets")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 0, -72)
+script = ExtResource("12_gate")
+survivor = NodePath("../../Survivor")
+director = NodePath("../../Director")
+closets = NodePath("Closets")
+enemy_scene = ExtResource("5_enemy")
+
+[node name="Closets" type="Node3D" parent="Gates/Gate2"]
+
+[node name="Closet1" type="Marker3D" parent="Gates/Gate2/Closets"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, -0, 0, -1, -6.2, 0.1, -2.3)
+
+[node name="Closet2" type="Marker3D" parent="Gates/Gate2/Closets"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, -0, 0, -1, 6.2, 0.1, -2.3)
+
+[node name="Gate3" type="Node3D" parent="Gates" node_paths=PackedStringArray("survivor", "director", "closets")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 0, -113.5)
+script = ExtResource("12_gate")
+survivor = NodePath("../../Survivor")
+director = NodePath("../../Director")
+closets = NodePath("Closets")
+enemy_scene = ExtResource("5_enemy")
+
+[node name="Closets" type="Node3D" parent="Gates/Gate3"]
+
+[node name="Closet1" type="Marker3D" parent="Gates/Gate3/Closets"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, -0, 0, -1, -6.2, 0.1, -2.3)
+
+[node name="Closet2" type="Marker3D" parent="Gates/Gate3/Closets"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, -0, 0, -1, 6.2, 0.1, -2.3)
+
+[node name="Director" type="Node" parent="." node_paths=PackedStringArray("survivor", "spawn_points", "enemy_container", "gates")]
 script = ExtResource("8_director")
 survivor = NodePath("../Survivor")
 spawn_points = NodePath("../SpawnPoints")
 enemy_container = NodePath("../Enemies")
+gates = NodePath("../Gates")
 enemy_scene = ExtResource("5_enemy")
 brute_scene = ExtResource("6_brute")
 
@@ -644,7 +821,7 @@ script = ExtResource("9_crescendo")
 alarm_light = NodePath("AlarmLight")
 
 [node name="Shape" type="CollisionShape3D" parent="CrescendoTrigger"]
-shape = SubResource("BoxShape3D_36")
+shape = SubResource("BoxShape3D_40")
 
 [node name="AlarmLight" type="OmniLight3D" parent="CrescendoTrigger"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 1.2, 0)
@@ -660,7 +837,7 @@ script = ExtResource("10_safe")
 director = NodePath("../Director")
 
 [node name="Shape" type="CollisionShape3D" parent="SafeRoom"]
-shape = SubResource("BoxShape3D_37")
+shape = SubResource("BoxShape3D_41")
 
 [node name="SafeLight" type="OmniLight3D" parent="SafeRoom"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 1.3, 0)
