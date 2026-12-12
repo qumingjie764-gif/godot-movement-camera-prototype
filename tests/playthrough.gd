@@ -17,6 +17,8 @@ extends SceneTree
 ## Run: godot --headless --path . --fixed-fps 60 --script res://tests/playthrough.gd -- --scenario=walk --seed=1
 
 const BotProfiles := preload("res://tests/bot_profiles.gd")
+## Simulated seconds per physics frame, from the project's physics tick rate.
+var physics_step: float = 1.0 / Engine.physics_ticks_per_second
 const GATE_Z: Array[float] = [-44.5, -72.0, -113.5]
 const GOAL_Z := -126.0
 
@@ -301,13 +303,13 @@ func _run() -> void:
 	var limit := duration
 	while t < limit:
 		await physics_frame
-		t += 1.0 / 60.0
+		t += physics_step
 		_track_enemies()
 		_hook_enemy_damage()
 		_update_awareness()
 		_steer()
 		_auto_dodge()
-		if trace and int(t * 60.0 + 0.5) % trace_every == 0:
+		if trace and int(t / physics_step + 0.5) % trace_every == 0:
 			_trace()
 		for n in get_nodes_in_group(Enemy.GROUP):
 			var e := n as Enemy
@@ -415,9 +417,9 @@ func _steer() -> void:
 	if scenario == "hold" or survivor.is_downed() or path_i >= path.size() or safe_time >= 0.0:
 		return
 	var flat_speed := Vector2(survivor.velocity.x, survivor.velocity.z).length()
-	still_t = still_t + 1.0 / 60.0 if flat_speed < 0.3 else 0.0
+	still_t = still_t + physics_step if flat_speed < 0.3 else 0.0
 	if still_t > 1.0:
-		stalled_time += 1.0 / 60.0
+		stalled_time += physics_step
 	if replan and still_t > 1.5:
 		path = _plan_path(survivor.global_position)
 		path_i = mini(1, path.size() - 1)
@@ -530,8 +532,8 @@ func _update_awareness() -> void:
 	var head := survivor.global_position + Vector3.UP * 1.5
 	if stage >= 4:
 		if glance_left > 0.0:
-			glance_left -= 1.0 / 60.0
-		elif bot_rng.randf() < glance_rate / 60.0:
+			glance_left -= physics_step
+		elif bot_rng.randf() < glance_rate * physics_step:
 			glance_left = BotProfiles.GLANCE_TIME
 			glances += 1
 	for n in get_nodes_in_group(Enemy.GROUP):
@@ -609,7 +611,7 @@ func _near_goal() -> bool:
 
 ## Profile reasons to not press forward this frame (true = hold still). Stage 2+ only.
 func _profile_holds() -> bool:
-	var dt := 1.0 / 60.0
+	var dt := physics_step
 	if stage < 2:
 		return false
 	var z := survivor.global_position.z
