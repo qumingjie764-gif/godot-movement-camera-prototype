@@ -354,7 +354,7 @@ func _pick_spawn_point() -> Node3D:
 		var d := point.global_position.distance_to(survivor.global_position)
 		if d < min_spawn_distance or d > max_spawn_distance:
 			continue
-		if _enemy_within(point.global_position, spawn_clearance):
+		if Enemy.any_alive_within(get_tree(), point.global_position, spawn_clearance):
 			continue
 		if camera != null and camera.is_position_in_frustum(point.global_position + Vector3.UP) \
 				and _visible_from(camera.global_position, point.global_position + Vector3.UP):
@@ -363,14 +363,6 @@ func _pick_spawn_point() -> Node3D:
 	if candidates.is_empty():
 		return null
 	return candidates.pick_random()
-
-
-func _enemy_within(point: Vector3, radius: float) -> bool:
-	for node in get_tree().get_nodes_in_group(Enemy.GROUP):
-		var enemy := node as Enemy
-		if not enemy.is_dead() and enemy.global_position.distance_to(point) < radius:
-			return true
-	return false
 
 
 func _visible_from(from: Vector3, to: Vector3) -> bool:

@@ -172,7 +172,7 @@ func hidden_closets() -> Array[Node3D]:
 		var offset := point.global_position - survivor.global_position
 		if Vector2(offset.x, offset.z).length() < min_load_distance:
 			continue
-		if _enemy_within(point.global_position, closet_clearance):
+		if Enemy.any_alive_within(get_tree(), point.global_position, closet_clearance):
 			continue
 		if hide_from_camera and not SightCheck.is_hidden(camera, point.global_position):
 			continue
@@ -260,14 +260,6 @@ func _free_enemies() -> void:
 		if is_instance_valid(enemy):
 			enemy.queue_free()
 	enemies.clear()
-
-
-func _enemy_within(point: Vector3, radius: float) -> bool:
-	for node in get_tree().get_nodes_in_group(Enemy.GROUP):
-		var enemy := node as Enemy
-		if not enemy.is_dead() and enemy.global_position.distance_to(point) < radius:
-			return true
-	return false
 
 
 func _set_state(new_state: State) -> void:
