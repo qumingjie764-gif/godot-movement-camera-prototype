@@ -17,6 +17,8 @@ extends SceneTree
 ## Run: godot --headless --path . --fixed-fps 60 --script res://tests/playthrough.gd -- --scenario=walk --seed=1
 
 const BotProfiles := preload("res://tests/bot_profiles.gd")
+## Distance (m) within which the bot reacts to a winding-up enemy.
+const DODGE_REACT_RANGE := 5.0
 const GATE_Z: Array[float] = [-44.5, -72.0, -113.5]
 const GOAL_Z := -126.0
 
@@ -66,7 +68,6 @@ var hits_by_state := {}
 var spawn_visible := 0
 var spawn_ahead := 0
 var min_spawn_dist := 999.0
-var intercepts := 0
 var heading := Vector3.FORWARD
 var first_hit_time := -1.0
 var gates_live := 0
@@ -175,8 +176,6 @@ func _initialize() -> void:
 	director = field.get_node("Director")
 	director.phase_changed.connect(_on_phase)
 	director.crescendo_started.connect(func(_o): crescendo_time = t)
-	if director.has_signal("intercept_started"):
-		director.connect("intercept_started", func(_n): intercepts += 1)
 	_run()
 
 
@@ -343,11 +342,9 @@ func _run() -> void:
 		"min_telegraph": min_telegraph if min_telegraph < 900.0 else -1.0,
 		"hits_dodge_ready": hits_dodge_ready,
 		"hits_dodge_busy": hits_dodge_busy,
-		"hits_leap": int(hits_by_state.get("LEAP", 0)),
 		"spawn_visible": spawn_visible,
 		"spawn_ahead": spawn_ahead,
 		"min_spawn_dist": min_spawn_dist if min_spawn_dist < 900.0 else -1.0,
-		"intercepts": intercepts,
 		"gates_live": gates_live,
 		"replans": replans,
 		"stalled_time": stalled_time,
@@ -451,11 +448,7 @@ func _auto_dodge() -> void:
 		var prog := en.get_windup_progress()
 		if prog > 0.7 and not ready70.has(en):
 			ready70[en] = survivor.can_dodge()
-		# Normal attacks: react within 5 m. A leap is telegraphed from farther away, so react earlier,
-		# but only when it is aimed at the survivor.
-		var is_leap := en.get_state_name() == "LEAP_WINDUP" and en.target == survivor
-		var reach := 12.0 if is_leap else 5.0
-		if prog > 0.7 and en.global_position.distance_to(survivor.global_position) < reach:
+		if prog > 0.7 and en.global_position.distance_to(survivor.global_position) < DODGE_REACT_RANGE:
 			if not prof.is_empty() and t < float(aware_at.get(en, INF)):
 				if survivor.can_dodge():
 					dodge_frames_suppressed += 1
