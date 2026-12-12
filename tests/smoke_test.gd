@@ -29,7 +29,7 @@ func _frames(count: int) -> void:
 
 
 func _release_all() -> void:
-	for action in ["move_forward", "move_back", "move_left", "move_right", "jump", "sprint"]:
+	for action: String in ["move_forward", "move_back", "move_left", "move_right", "jump", "sprint"]:
 		Input.action_release(action)
 
 
@@ -105,7 +105,7 @@ func _walk_and_get_peak_height(start: Vector3, frames: int, sprint: bool = false
 
 func _run() -> void:
 	# --- Input map ---
-	for action in ["move_forward", "move_back", "move_left", "move_right", "jump",
+	for action: String in ["move_forward", "move_back", "move_left", "move_right", "jump",
 			"sprint", "toggle_profile", "respawn", "zoom_in", "zoom_out", "dodge"]:
 		_check(InputMap.has_action(action), "input action defined: %s" % action)
 
@@ -568,7 +568,7 @@ func _test_sprint_noise() -> void:
 	await _frames(30)
 	var survivor: Survivor = field.get_node("Survivor")
 	var enemy: Enemy = field.get_node("Enemies/Enemy1")
-	for node in ["Enemies/Brute1", "Allies/Ally1", "Allies/Ally2"]:
+	for node: String in ["Enemies/Brute1", "Allies/Ally1", "Allies/Ally2"]:
 		_set_enabled(field.get_node(node), false)
 	for gate in get_nodes_in_group(Gate.GROUP):
 		(gate as Gate).active = false
@@ -601,7 +601,7 @@ func _test_sprint_noise() -> void:
 	# --- Real movement: sprinting pulls spawns closer than walking does ---
 	director.build_up_spawn_interval = 600.0
 	var drops: Array[float] = []
-	for sprint in [false, true]:
+	for sprint: bool in [false, true]:
 		_place_body(survivor, Vector3(6, 0.1, 8))
 		director._spawn_timer = 100.0
 		await _frames(5)
@@ -619,7 +619,7 @@ func _test_sprint_noise() -> void:
 	# --- Enemies: an enemy 18 m behind, facing away, hears a sprint but not a walk ---
 	await _frames(60)
 	_set_enabled(enemy, true)
-	for sprint in [false, true]:
+	for sprint: bool in [false, true]:
 		_place_body(survivor, Vector3(6, 0.1, -16))
 		_place_body(enemy, Vector3(6, 0.1, 2), PI) # Facing +Z, away from the survivor.
 		enemy.state = Enemy.State.IDLE
@@ -671,9 +671,9 @@ func _test_gates() -> void:
 	var gate1: Gate = field.get_node("Gates/Gate1")
 	var gate2: Gate = field.get_node("Gates/Gate2")
 	var gate3: Gate = field.get_node("Gates/Gate3")
-	for node in ["Enemies/Enemy1", "Enemies/Brute1", "Allies/Ally1", "Allies/Ally2"]:
+	for node: String in ["Enemies/Enemy1", "Enemies/Brute1", "Allies/Ally1", "Allies/Ally2"]:
 		_set_enabled(field.get_node(node), false)
-	for gate in [gate1, gate2, gate3]:
+	for gate: Gate in [gate1, gate2, gate3]:
 		gate.active = false
 		gate.armed = true
 		gate.planned_count = 3
@@ -819,10 +819,10 @@ func _test_gates() -> void:
 	_place_body(survivor, Vector3(0, 0.1, -113.5 + gate3.strike_distance - 1.0))
 	await _frames(5)
 	_check(gate3.state == Gate.State.STOOD_DOWN, "a loaded gate stands down if the director is relaxing at strike time")
-	_check(waiting.all(func(e) -> bool: return not is_instance_valid(e) or e.is_queued_for_deletion() or e.state == Enemy.State.AMBUSH),
+	_check(waiting.all(func(e: Variant) -> bool: return not is_instance_valid(e) or e.is_queued_for_deletion() or e.state == Enemy.State.AMBUSH),
 			"standing down never springs the enemies")
 	await _frames(5)
-	_check(waiting.all(func(e) -> bool: return not is_instance_valid(e)), "standing down removes the dormant enemies")
+	_check(waiting.all(func(e: Variant) -> bool: return not is_instance_valid(e)), "standing down removes the dormant enemies")
 
 	# --- Backtracking unloads a loaded gate, and it can load again ---
 	director._set_phase(Director.Phase.BUILD_UP)
@@ -835,7 +835,7 @@ func _test_gates() -> void:
 	await _frames(5)
 	_check(gate2.state == Gate.State.IDLE, "backtracking far away resets a loaded gate")
 	await _frames(5)
-	_check(sleepers.all(func(e) -> bool: return not is_instance_valid(e)), "dormant enemies are removed when the survivor backtracks")
+	_check(sleepers.all(func(e: Variant) -> bool: return not is_instance_valid(e)), "dormant enemies are removed when the survivor backtracks")
 	_place_body(survivor, Vector3(0, 0.1, -72.0 + 25.0))
 	var reloaded := await _wait_for(func() -> bool: return gate2.state == Gate.State.LOADED, 120)
 	_check(reloaded, "an unloaded gate loads again on the next approach")
@@ -848,16 +848,16 @@ func _test_gates() -> void:
 	director.gate_min_enemies = 1
 	director.gate_max_enemies = 4
 	var plans: Array = []
-	for seed_value in [11, 11, 12, 13, 14, 15, 16, 17, 18]:
+	for seed_value: int in [11, 11, 12, 13, 14, 15, 16, 17, 18]:
 		var live := director.plan_gates(seed_value)
 		var plan: Array = []
-		for gate in [gate1, gate2, gate3]:
+		for gate: Gate in [gate1, gate2, gate3]:
 			plan.append([gate.armed, gate.planned_count])
 		plans.append(plan)
 		_check(live.size() >= 1 and live.size() <= 2, "seed %d makes %d gate(s) live (limits 1..2)" % [seed_value, live.size()])
 	_check(plans[0] == plans[1], "the same seed gives the same live gates and strengths")
 	var distinct := {}
-	for plan in plans:
+	for plan: Array in plans:
 		distinct[str(plan)] = true
 	_check(distinct.size() > 1, "different seeds give different plans (%d distinct)" % distinct.size())
 	_check(plans.all(func(plan: Array) -> bool: return plan.all(func(g: Array) -> bool: return g[1] >= 1 and g[1] <= 4)),

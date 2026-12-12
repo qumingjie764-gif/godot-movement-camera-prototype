@@ -174,9 +174,9 @@ func _initialize() -> void:
 	rig = field.get_node("CameraRig")
 	director = field.get_node("Director")
 	director.phase_changed.connect(_on_phase)
-	director.crescendo_started.connect(func(_o): crescendo_time = t)
+	director.crescendo_started.connect(func(_o: Vector3) -> void: crescendo_time = t)
 	if director.has_signal("intercept_started"):
-		director.connect("intercept_started", func(_n): intercepts += 1)
+		director.connect("intercept_started", func(_n: int) -> void: intercepts += 1)
 	_run()
 
 
@@ -199,7 +199,7 @@ func _track_enemies() -> void:
 			continue
 		seen[e] = "alive"
 		spawned_total += 1
-		for k in eset:
+		for k: Variant in eset:
 			e.set(k, eset[k])
 		_record_spawn(e)
 		e.state_changed.connect(_on_enemy_state.bind(e))
@@ -207,7 +207,7 @@ func _track_enemies() -> void:
 
 var last_source := {}
 func _last_source_is_ally(e: Enemy) -> bool:
-	var s = last_source.get(e)
+	var s: Variant = last_source.get(e)
 	return s is AllyFighter
 
 
@@ -252,8 +252,8 @@ func _on_enemy_state(s: int, old: int, e: Enemy) -> void:
 
 func _connect_survivor() -> void:
 	for a in field.get_node("Allies").get_children():
-		(a as AllyFighter).health.died.connect(func(): ally_downs += 1)
-	survivor.hurtbox.hit_received.connect(func(h: HitData, applied: float):
+		(a as AllyFighter).health.died.connect(func() -> void: ally_downs += 1)
+	survivor.hurtbox.hit_received.connect(func(h: HitData, applied: float) -> void:
 		hits += 1
 		damage += applied
 		if first_hit_time < 0.0:
@@ -271,7 +271,7 @@ func _connect_survivor() -> void:
 				hits_dodge_ready += 1
 			else:
 				hits_dodge_busy += 1)
-	survivor.downed.connect(func():
+	survivor.downed.connect(func() -> void:
 		downed_count += 1
 		if downed_time < 0.0:
 			downed_time = t)
@@ -282,7 +282,7 @@ func _hook_enemy_damage() -> void:
 		var e := n as Enemy
 		if not e.has_meta("hooked"):
 			e.set_meta("hooked", true)
-			e.health.damaged.connect(func(_amount: float, hit: HitData):
+			e.health.damaged.connect(func(_amount: float, hit: HitData) -> void:
 				if hit != null:
 					last_source[e] = hit.source)
 
@@ -294,7 +294,7 @@ func _run() -> void:
 	for g in get_nodes_in_group("gates"):
 		if g.armed:
 			gates_live += 1
-		g.loaded.connect(func(_n): gates_loaded += 1)
+		g.loaded.connect(func(_n: int) -> void: gates_loaded += 1)
 		g.struck.connect(_on_gate_struck.bind(g))
 	var map := survivor.get_world_3d().navigation_map
 	path = _plan_path(survivor.global_position)
@@ -351,7 +351,7 @@ func _run() -> void:
 		"gates_live": gates_live,
 		"replans": replans,
 		"stalled_time": stalled_time,
-		"gate_states": get_nodes_in_group("gates").map(func(g): return "%s=%s" % [g.name, g.get_state_name()]),
+		"gate_states": get_nodes_in_group("gates").map(func(g: Gate) -> String: return "%s=%s" % [g.name, g.get_state_name()]),
 		"gates_loaded": gates_loaded,
 		"gates_fired": gates_fired,
 		"gate_enemies": gate_enemies,
@@ -393,7 +393,7 @@ func _plan_path(from: Vector3) -> PackedVector3Array:
 	if has_via and via.z < from.z - 3.0:
 		goals.append(via)
 	if gateroute:
-		for z in [-44.5, -72.0, -113.5]:
+		for z: float in [-44.5, -72.0, -113.5]:
 			if z < from.z - 3.0:
 				goals.append(Vector3(0, 0, z))
 	goals.append(Vector3(0, 0, -126))
@@ -492,7 +492,7 @@ func _clear(dir: Vector3) -> bool:
 # --- Human-like profile ------------------------------------------------------
 
 func _setup_profile() -> void:
-	survivor.bled_out.connect(func(): bled_out += 1)
+	survivor.bled_out.connect(func() -> void: bled_out += 1)
 	if prof.is_empty():
 		return
 	var allies := field.get_node("Allies").get_children()
