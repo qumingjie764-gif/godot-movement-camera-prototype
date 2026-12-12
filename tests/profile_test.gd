@@ -3,7 +3,7 @@ extends SceneTree
 ## AllyFighter timing knobs. Run: godot --headless --path . --script res://tests/profile_test.gd
 
 const BotProfiles := preload("res://tests/bot_profiles.gd")
-const RANGE_KEYS := ["reaction", "hesitate_chance", "hesitate_time", "caution_time", "revive_near",
+const RANGE_KEYS: Array[String] = ["reaction", "hesitate_chance", "hesitate_time", "caution_time", "revive_near",
 		"revive_busy", "stray_chance", "stray_dist", "regroup_time", "hear_radius", "hear_chance", "hear_delay", "glance_rate", "callout_chance", "callout_delay", "ally_spacing", "keep_close"]
 
 var _failures := 0
@@ -40,7 +40,7 @@ func _run() -> void:
 	for i in BotProfiles.NAMES.size() - 1:
 		var lo := BotProfiles.lookup(BotProfiles.NAMES[i])
 		var hi := BotProfiles.lookup(BotProfiles.NAMES[i + 1])
-		for key in ["hear_radius", "hear_chance", "glance_rate", "callout_chance"]:
+		for key: String in ["hear_radius", "hear_chance", "glance_rate", "callout_chance"]:
 			_check(float(hi[key][0]) > float(lo[key][0]) and float(hi[key][1]) > float(lo[key][1]),
 					"%s %s is above %s" % [BotProfiles.NAMES[i + 1], key, BotProfiles.NAMES[i]])
 		_check(float(hi["hear_delay"][1]) < float(lo["hear_delay"][1]),
