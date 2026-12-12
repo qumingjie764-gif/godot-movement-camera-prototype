@@ -17,8 +17,10 @@ extends SceneTree
 ## Run: godot --headless --path . --fixed-fps 60 --script res://tests/playthrough.gd -- --scenario=walk --seed=1
 
 const BotProfiles := preload("res://tests/bot_profiles.gd")
-const GATE_Z: Array[float] = [-44.5, -72.0, -113.5]
-const GOAL_Z := -126.0
+## Metres past the safe room's centre at which a run counts as having reached it.
+const GOAL_MARGIN := 1.75
+## Metres before the goal within which a skilled bot pushes on instead of regrouping.
+const NEAR_GOAL_DISTANCE := 21.0
 
 var field: Node
 var survivor: Survivor
@@ -30,6 +32,9 @@ var duration := 110.0
 var use_dodge := true
 var path: PackedVector3Array
 var path_i := 0
+## Gate positions along the route (z, south to north) and the goal z, read from the scene.
+var gate_z: Array[float] = []
+var goal_z := 0.0
 var gateroute := false # --gateroute: pass through the middle of each gate opening in BOTH builds (same route either way)
 var via := Vector3.ZERO # --via=x,z: first waypoint (forces the east or west side before the first gate)
 var has_via := false
@@ -291,7 +296,8 @@ func _run() -> void:
 	for i in 10: await physics_frame
 	_connect_survivor()
 	_setup_profile()
-	for g in get_nodes_in_group("gates"):
+	_read_route_markers()
+	for g: Gate in get_nodes_in_group(Gate.GROUP):
 		if g.armed:
 			gates_live += 1
 		g.loaded.connect(func(_n): gates_loaded += 1)
@@ -315,7 +321,7 @@ func _run() -> void:
 				chase_frames += 1
 				if e._lost_timer > 0.0:
 					chase_lost_frames += 1
-		if scenario != "hold" and safe_time < 0.0 and survivor.global_position.z < -124.0:
+		if scenario != "hold" and safe_time < 0.0 and survivor.global_position.z < goal_z + GOAL_MARGIN:
 			safe_time = t
 			break
 	var result := {
@@ -351,7 +357,7 @@ func _run() -> void:
 		"gates_live": gates_live,
 		"replans": replans,
 		"stalled_time": stalled_time,
-		"gate_states": get_nodes_in_group("gates").map(func(g): return "%s=%s" % [g.name, g.get_state_name()]),
+		"gate_states": get_nodes_in_group(Gate.GROUP).map(func(g): return "%s=%s" % [g.name, g.get_state_name()]),
 		"gates_loaded": gates_loaded,
 		"gates_fired": gates_fired,
 		"gate_enemies": gate_enemies,
@@ -387,16 +393,28 @@ func _run() -> void:
 	quit()
 
 
+## Reads the route layout from the scene: each gate's z, and the safe room's z as the goal.
+func _read_route_markers() -> void:
+	var gates: Array[Gate] = []
+	for node in get_nodes_in_group(Gate.GROUP):
+		gates.append(node as Gate)
+	gates.sort_custom(func(a: Gate, b: Gate) -> bool: return a.global_position.z > b.global_position.z)
+	for gate in gates:
+		gate_z.append(gate.global_position.z)
+	var safe_room := field.get_node("SafeRoom") as SafeRoom
+	goal_z = safe_room.global_position.z
+
+
 func _plan_path(from: Vector3) -> PackedVector3Array:
 	var map := survivor.get_world_3d().navigation_map
 	var goals: Array[Vector3] = []
 	if has_via and via.z < from.z - 3.0:
 		goals.append(via)
 	if gateroute:
-		for z in [-44.5, -72.0, -113.5]:
+		for z in gate_z:
 			if z < from.z - 3.0:
 				goals.append(Vector3(0, 0, z))
-	goals.append(Vector3(0, 0, -126))
+	goals.append(Vector3(0, 0, goal_z))
 	var result := PackedVector3Array()
 	var at := from
 	for g in goals:
@@ -477,7 +495,7 @@ func _trace() -> void:
 		if d < 25.0:
 			near.append("%s@%.0f(%.0f,%.0f)" % [e.get_state_name().substr(0, 4), d, e.global_position.x, e.global_position.z])
 	var gs := []
-	for g in get_nodes_in_group("gates"):
+	for g: Gate in get_nodes_in_group(Gate.GROUP):
 		gs.append("%s:%s%s" % [g.name, g.get_state_name().substr(0, 4), "" if g.armed else "(off)"])
 	var wp := path[mini(path_i, path.size() - 1)] if path.size() > 0 else Vector3.ZERO
 	print("T %.1f %s z=%.1f x=%.1f v=%.1f wp=(%.1f,%.1f) %s hp=%.0f ph=%s st=%.0f %s" % [t, gs, survivor.global_position.z, survivor.global_position.x, Vector3(survivor.velocity.x, 0, survivor.velocity.z).length(), wp.x, wp.z, survivor.get_state_name(), survivor.health.current, director.get_phase_name(), director.stress, near])
@@ -604,7 +622,7 @@ func _start_caution() -> void:
 
 
 func _near_goal() -> bool:
-	return survivor.global_position.z < -105.0
+	return survivor.global_position.z < goal_z + NEAR_GOAL_DISTANCE
 
 
 ## Profile reasons to not press forward this frame (true = hold still). Stage 2+ only.
@@ -620,7 +638,7 @@ func _profile_holds() -> bool:
 	# Straying: once per route section, maybe wander sideways off the line, then come back.
 	if stage >= 3 and stray_target == Vector3.INF:
 		var section := 0
-		for gz in GATE_Z:
+		for gz in gate_z:
 			if z < gz:
 				section += 1
 		if section != stray_section:
@@ -638,7 +656,7 @@ func _profile_holds() -> bool:
 		return true
 	if not skilled_push:
 		var key := ""
-		for gz in GATE_Z:
+		for gz in gate_z:
 			if z > gz and z - gz < 4.0:
 				key = "g%.0f" % gz
 		if key == "" and path_i > 0 and path_i < path.size() - 1:
