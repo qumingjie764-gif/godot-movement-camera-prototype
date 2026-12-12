@@ -207,6 +207,15 @@ func is_dead() -> bool:
 	return state == State.DEAD
 
 
+## True when a living enemy is closer than `radius` metres to `point`.
+static func any_alive_within(tree: SceneTree, point: Vector3, radius: float) -> bool:
+	for node in tree.get_nodes_in_group(GROUP):
+		var enemy := node as Enemy
+		if not enemy.is_dead() and enemy.global_position.distance_to(point) < radius:
+			return true
+	return false
+
+
 func get_state_name() -> String:
 	return State.keys()[state]
 
